@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>天下大势 · 沙盘 — 争太平</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./slg-theme.css" />
+  </head>
+  <body class="map-page slg-skin">
+    <nav class="site-nav" aria-label="主导航">
+      <span class="brand">争太平 · 档案</span>
+      <a href="./bridge_test.html">账本监控</a>
+      <a href="./map.html" class="is-active">天下沙盘</a>
+    </nav>
+
+    <main class="container container--wide">
+      <header class="slg-page-head">
+        <span class="slg-era">汉末 · 建安年间（演示）</span>
+        <h1>天下大势</h1>
+        <p class="desc">
+          下方为<strong>全图城池格</strong>（每名领主 6×6），按 <code>owner</code> 着色；割地后请点「刷新全图着色」。领地键：
+          <code>territory/&lt;R-L*&gt;/Cr_c</code>，资源：<code>player/&lt;领主&gt;/resource</code>。
+        </p>
+      </header>
+
+      <div class="slg-resource-bar" id="resourceBar" aria-label="白银预览">
+        <span>合计白银<strong id="sumSilver">—</strong></span>
+        <span id="resourceBarExtra"></span>
+      </div>
+
+      <section class="slg-overview" aria-label="天下概览">
+        <div class="slg-overview-card">
+          <span class="slg-overview-label">领主</span>
+          <strong id="overviewLords">—</strong>
+        </div>
+        <div class="slg-overview-card">
+          <span class="slg-overview-label">城池</span>
+          <strong id="overviewCells">—</strong>
+        </div>
+        <div class="slg-overview-card">
+          <span class="slg-overview-label">已着色</span>
+          <strong id="overviewColored">—</strong>
+        </div>
+        <div class="slg-overview-card">
+          <span class="slg-overview-label">当前选中</span>
+          <strong id="overviewSelection">未选中</strong>
+        </div>
+      </section>
+
+      <div class="map-toolbar">
+        <button type="button" id="btnRefreshAll">刷新全图着色</button>
+        <button type="button" id="btnInitWorld">诏令 · 初始化世界</button>
+        <button type="button" id="btnForceInitWorld" title="已有世界时仍会重写全图，并落盘 KV 快照到 config/world_init_snapshot.txt">
+          诏令 · 强制初始化并更新仓库快照
+        </button>
+        <label class="map-toolbar-label"
+          ><input type="checkbox" id="chkGrid" checked /> 显示网格线</label
+        >
+        <label class="map-toolbar-label"
+          ><input type="checkbox" id="chkBorder" checked /> 领主区块边框</label
+        >
+        <span class="hint" id="mapStatus"></span>
+      </div>
+
+      <p class="hint map-init-hint" id="noWorldHint" style="display: none">
+        尚未检测到 <code>meta/lords_json</code>。请在监控页初始化世界，或访问 <code>GET /api/init_world</code>。
+      </p>
+
+      <div class="map-world-layout">
+        <div class="map-world-main">
+          <div class="map-canvas-panel card">
+            <div class="map-canvas-head">
+              <h2 class="map-canvas-title">天下疆域</h2>
+              <span class="hint" id="canvasMeta">—</span>
+            </div>
+            <div class="map-canvas-wrap">
+              <canvas id="worldCanvas" width="300" height="300" aria-label="城池格大地图"></canvas>
+            </div>
+            <p class="hint map-canvas-hint" id="canvasHint">点击城池格选中；左侧为西，上为北（演示坐标）。</p>
+            <div class="map-legend map-legend--chips" id="mapLegend"></div>
+          </div>
+        </div>
+
+        <aside class="map-side-column">
+          <div class="card map-detail" id="detailPanel" aria-live="polite">
+            <h3 id="detailTitle">州郡军报</h3>
+            <p class="hint" id="detailHint">点击地图上的某一格以选中城池。</p>
+            <div id="detailBody" style="display: none">
+              <div class="map-detail-hero">
+                <img id="detailAvatar" class="map-detail-avatar" alt="领主头像" />
+                <div class="map-detail-hero-copy">
+                  <div class="map-detail-name-row">
+                    <strong id="d-name">—</strong>
+                    <span class="map-detail-badge" id="selectionBadge">未选中</span>
+                  </div>
+                  <p class="map-detail-bio" id="detailBio">—</p>
+                </div>
+              </div>
+              <p class="kv"><strong>城池键</strong>：<span id="d-cell-key">—</span></p>
+              <p class="kv"><strong>所属州域</strong>：<span id="d-tid">—</span></p>
+              <p class="kv"><strong>登记领主 lord</strong>：<span id="d-lord">—</span></p>
+              <p class="kv"><strong>当前 owner</strong>：<span id="d-owner">—</span></p>
+              <p class="kv"><strong>坐标 r,c</strong>：<span id="d-rc">—</span></p>
+              <p class="kv"><strong>白银</strong>：<span id="d-res">—</span></p>
+              <div class="raw" id="d-raw"></div>
+            </div>
+          </div>
+
+          <div class="card map-test-panel">
+            <h3>演武 · 快捷处置</h3>
+            <p class="hint">围绕当前选中格做割地、赔款与查询；所有写入都经 Raft 提交。</p>
+
+            <div class="map-quick-grid">
+              <div class="map-quick-card">
+                <span class="map-quick-label">选中城池</span>
+                <strong id="quickCellKey">未选中</strong>
+              </div>
+              <div class="map-quick-card">
+                <span class="map-quick-label">当前 owner</span>
+                <strong id="quickOwnerText">—</strong>
+              </div>
+            </div>
+
+            <label class="map-test-label">操作</label>
+            <select id="testAction" class="map-test-select">
+              <option value="gedi">割地（变更城池 owner）</option>
+              <option value="peikuan">赔款（增减白银）</option>
+              <option value="query">仅查询城池与资源</option>
+            </select>
+
+            <div id="blockGedi">
+              <label class="map-test-label">割予领主（新 owner）</label>
+              <select id="gediTargetLord" class="map-test-select"></select>
+              <p class="hint">将<strong>当前选中格</strong>的 owner 改为上列领主；请先点击地图选中城池。</p>
+              <div class="map-test-actions">
+                <button type="button" id="btnTransferSelected">执行割地</button>
+                <button type="button" id="btnTransferToGeo">恢复为州域登记领主</button>
+              </div>
+            </div>
+
+            <div id="blockPeikuan" style="display: none">
+              <label class="map-test-label">领主</label>
+              <select id="peikuanLord" class="map-test-select"></select>
+              <label class="map-test-label">白银变动（可负）</label>
+              <input type="number" id="peikuanDelta" class="map-test-input" value="-100000" step="1" />
+              <div class="map-test-actions">
+                <button type="button" id="btnFine100k">罚银 10 万</button>
+                <button type="button" id="btnReward100k">赏银 10 万</button>
+              </div>
+            </div>
+
+            <div class="map-test-actions">
+              <button type="button" id="btnTestRun">执行</button>
+              <button type="button" id="btnFillSelection">用选中格填充割地上下文</button>
+            </div>
+            <pre class="map-test-out" id="testOut"></pre>
+          </div>
+
+          <div class="card map-op-log">
+            <h3>近况战报</h3>
+            <p class="hint">记录最近的查询、割地、赔款与初始化操作，便于回放联调过程。</p>
+            <div id="opTimeline" class="map-op-timeline">
+              <p class="hint">尚无操作。</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <script src="./map.js"></script>
+  </body>
+</html>

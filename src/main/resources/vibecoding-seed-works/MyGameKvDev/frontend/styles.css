@@ -1,0 +1,446 @@
+:root {
+  color-scheme: dark;
+  --bg: #0c1220;
+  --bg-elevated: #111a28;
+  --card: #152030;
+  --border: #2a3d56;
+  --text: #e8eef5;
+  --muted: #8fa3b8;
+  --accent: #4a9eff;
+  --accent-dim: #3d7fc9;
+  --success: #3d8b6e;
+  --warning: #c9a227;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  background-image: radial-gradient(ellipse 120% 80% at 50% -20%, rgba(74, 158, 255, 0.08), transparent);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+/* —— 顶栏导航 —— */
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(17, 26, 40, 0.85);
+  backdrop-filter: blur(8px);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.site-nav a {
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 500;
+  padding: 6px 4px;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.site-nav a:hover {
+  color: var(--text);
+}
+
+.site-nav a.is-active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.site-nav .brand {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  margin-right: 8px;
+}
+
+.container {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.container--wide {
+  max-width: 1100px;
+}
+
+header {
+  margin-bottom: 8px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 0 0 10px;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #c8d6e8;
+}
+
+.desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  max-width: 52rem;
+}
+
+.card {
+  margin-top: 18px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
+}
+
+.card > h2:first-child {
+  margin-top: 0;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 4px;
+}
+
+.row {
+  margin-top: 12px;
+}
+
+label {
+  display: block;
+  margin-top: 10px;
+  color: #c2d1df;
+  font-size: 0.9rem;
+}
+
+input,
+textarea,
+select {
+  width: 100%;
+  max-width: 640px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+textarea {
+  min-height: 72px;
+  font-family: ui-monospace, "Cascadia Code", monospace;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--accent-dim);
+  box-shadow: 0 0 0 2px rgba(74, 158, 255, 0.2);
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+button {
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, #243652 0%, #1a283c 100%);
+  color: var(--text);
+  padding: 9px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+button:hover {
+  background: linear-gradient(180deg, #2d4260 0%, #22324a 100%);
+  border-color: #3d5570;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+pre,
+#logArea {
+  min-height: 160px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #b8c9d9;
+}
+
+/* —— 账本监控页：集群 / 测试 —— */
+.cluster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.node-card {
+  border-radius: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.node-card strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #d4e0ed;
+}
+
+.node-card .err-line {
+  color: var(--muted);
+  word-break: break-all;
+  font-size: 0.78rem;
+  margin-top: 6px;
+}
+
+.node-card.role-leader {
+  border-color: var(--success);
+  box-shadow: 0 0 0 1px rgba(61, 139, 110, 0.35);
+}
+
+.node-card.role-follower {
+  border-color: #4a6fa5;
+}
+
+.node-card.role-unreachable {
+  border-color: #a85a5a;
+  opacity: 0.95;
+}
+
+.cluster-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.test-panels h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 18px 0 8px;
+  color: #a8c0d4;
+}
+
+.test-panels h3:first-child {
+  margin-top: 8px;
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.btn-row + .hint {
+  margin-top: 2px;
+}
+
+.test-panels button {
+  font-size: 0.88rem;
+}
+
+.input-inline {
+  width: 5rem;
+  margin: 0;
+  max-width: none;
+}
+
+.label-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+/* —— 沙盘地图页（当前 Canvas 版主要由 slg-theme.css 接管；以下多为旧 SVG 版兼容样式） —— */
+.map-page {
+  padding-bottom: 48px;
+}
+
+.map-layout {
+  display: grid;
+  grid-template-columns: 1fr minmax(260px, 320px);
+  gap: 20px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+@media (max-width: 880px) {
+  .map-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.map-svg-wrap {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0a0f18;
+  box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.5);
+}
+
+.map-svg-wrap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(70vh, 520px);
+}
+
+.territory {
+  cursor: pointer;
+  stroke: rgba(255, 255, 255, 0.25);
+  stroke-width: 1.5;
+  transition: filter 0.15s, stroke 0.15s;
+}
+
+.territory:hover {
+  filter: brightness(1.12);
+  stroke: rgba(255, 255, 255, 0.55);
+}
+
+.territory.is-selected {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  filter: brightness(1.15);
+}
+
+.territory-label {
+  pointer-events: none;
+  fill: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.map-detail {
+  min-height: 200px;
+}
+
+.map-detail h3 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+  color: #d4e4f4;
+}
+
+.map-detail .kv {
+  font-size: 0.88rem;
+  color: var(--muted);
+  margin: 6px 0;
+}
+
+.map-detail .kv strong {
+  color: #b8cce0;
+  font-weight: 600;
+}
+
+.map-detail .raw {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: #9fb0c4;
+  overflow-x: auto;
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-legend i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+/* 旧 .map-wrap / #worldMap 兼容 */
+.map-wrap {
+  margin-top: 12px;
+  width: max-content;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+#worldMap {
+  display: block;
+  width: 512px;
+  max-width: 100%;
+  height: auto;
+  background: #0f1724;
+}
+
+.stats {
+  margin-top: 12px;
+  color: #c2d1df;
+  line-height: 1.6;
+}

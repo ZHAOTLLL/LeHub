@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>大世界战场档案 - 模拟展示</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header>
+        <h1>大世界战场档案（模拟展示）</h1>
+        <p class="desc">静态前端页面，后续可直接对接业务层接口进行演示。</p>
+      </header>
+
+      <section class="card">
+        <h2>当前演示范围</h2>
+        <ul>
+          <li>战斗契约：下战书、见证加入、激活、结算</li>
+          <li>权力治理：提案、投票、结案</li>
+          <li>账本查询：显示最近一次模拟请求与返回</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>大地图（512x512）</h2>
+        <p class="desc">
+          地图按 32x32 分块，形成 16x16 网格（共 256 块）。每个玩家初始占 1 块（32x32）。
+        </p>
+        <div class="map-wrap">
+          <canvas id="worldMap" width="512" height="512"></canvas>
+        </div>
+        <div id="mapStats" class="stats"></div>
+      </section>
+
+      <section class="card">
+        <h2>模拟操作</h2>
+        <div class="actions">
+          <button id="btnBattle">模拟战斗流程</button>
+          <button id="btnGov">模拟治理流程</button>
+          <button id="btnShuffle">重新分配领地</button>
+          <button id="btnClear">清空日志</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>投靠操作（玩家改换门庭）</h2>
+        <div class="actions">
+          <label>
+            原领主
+            <select id="fromLord"></select>
+          </label>
+          <label>
+            目标领主
+            <select id="toLord"></select>
+          </label>
+          <label>
+            玩家ID（可空）
+            <input id="playerIdInput" type="number" min="1" placeholder="留空=随机" />
+          </label>
+          <button id="btnDefect">执行投靠</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>输出日志</h2>
+        <pre id="logArea">等待操作...</pre>
+      </section>
+    </main>
+
+    <script src="./main.js"></script>
+  </body>
+  </html>

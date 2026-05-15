@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vibe Coding 内容平台技术手册</title>
+    <style>
+      :root {
+        --bg: #f4f7fb;
+        --surface: #ffffff;
+        --surface-soft: #f8fbff;
+        --line: #d9e3ef;
+        --text: #17212f;
+        --muted: #5e6c7b;
+        --accent: #1769ff;
+        --accent-soft: rgba(23, 105, 255, 0.08);
+        --ok: #0f9f6e;
+        --warn: #b76e00;
+        --danger: #c7473a;
+        --dark: #0f172a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.72;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+
+      aside {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow: auto;
+        padding: 24px 18px 32px;
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+        background: var(--dark);
+        color: #d6e0ea;
+      }
+
+      aside h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+      }
+
+      aside p {
+        margin: 0 0 18px;
+        color: #96a7bc;
+        font-size: 14px;
+      }
+
+      nav {
+        display: grid;
+        gap: 10px;
+      }
+
+      nav a {
+        color: #d6e0ea;
+        text-decoration: none;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.04);
+        font-size: 14px;
+      }
+
+      nav a:hover {
+        background: rgba(255, 255, 255, 0.1);
+      }
+
+      main {
+        padding: 28px;
+      }
+
+      .hero,
+      .section,
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+      }
+
+      .hero {
+        padding: 28px;
+        margin-bottom: 22px;
+      }
+
+      .hero h2 {
+        margin: 0 0 12px;
+        font-size: 34px;
+      }
+
+      .hero p {
+        margin: 0;
+        color: var(--muted);
+        max-width: 980px;
+      }
+
+      .badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 700;
+        margin-bottom: 10px;
+      }
+
+      .section {
+        margin-bottom: 22px;
+        padding: 24px;
+      }
+
+      .section h2 {
+        margin: 0 0 14px;
+        font-size: 26px;
+      }
+
+      .section h3 {
+        margin: 22px 0 10px;
+        font-size: 20px;
+      }
+
+      .section h4 {
+        margin: 18px 0 8px;
+        font-size: 16px;
+      }
+
+      .grid {
+        display: grid;
+        gap: 16px;
+      }
+
+      .grid.two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .grid.three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .card {
+        padding: 18px;
+        background: var(--surface-soft);
+      }
+
+      .muted {
+        color: var(--muted);
+      }
+
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 12px;
+      }
+
+      .pill {
+        border-radius: 999px;
+        padding: 6px 12px;
+        background: #eef4ff;
+        color: #2457b7;
+        font-size: 13px;
+      }
+
+      ul,
+      ol {
+        margin: 10px 0 0 20px;
+        padding: 0;
+      }
+
+      li + li {
+        margin-top: 6px;
+      }
+
+      code,
+      pre {
+        font-family: "SFMono-Regular", Consolas, monospace;
+      }
+
+      code {
+        background: #eef4fb;
+        padding: 2px 5px;
+        border-radius: 4px;
+      }
+
+      pre {
+        overflow: auto;
+        padding: 14px;
+        border-radius: 8px;
+        background: var(--dark);
+        color: #d6e0ea;
+        white-space: pre-wrap;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 12px;
+      }
+
+      th,
+      td {
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+
+      th {
+        background: #eef4fb;
+      }
+
+      .state-ok {
+        color: var(--ok);
+        font-weight: 700;
+      }
+
+      .state-warn {
+        color: var(--warn);
+        font-weight: 700;
+      }
+
+      .state-danger {
+        color: var(--danger);
+        font-weight: 700;
+      }
+
+      .callout {
+        margin-top: 14px;
+        padding: 14px 16px;
+        border-radius: 8px;
+        border: 1px solid #d9e7ff;
+        background: #f6faff;
+      }
+
+      .callout.warn {
+        border-color: #efd29d;
+        background: #fff8eb;
+      }
+
+      @media (max-width: 1180px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+
+        aside {
+          position: static;
+          height: auto;
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+        }
+
+        .grid.two,
+        .grid.three {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <aside>
+        <h1>技术手册</h1>
+        <p>面向当前 Vibe Coding 内容平台主系统的实现导览，不以种子项目为主。</p>
+        <nav>
+          <a href="#overview">项目定位</a>
+          <a href="#architecture">系统架构</a>
+          <a href="#modules">模块拆解</a>
+          <a href="#tables">核心表结构</a>
+          <a href="#preview-flow">预览与体验链路</a>
+          <a href="#publish-flow">发布链路</a>
+          <a href="#interaction-flow">互动链路</a>
+          <a href="#search-flow">搜索与热榜</a>
+          <a href="#upload-flow">文件系统</a>
+          <a href="#token-flow">秒杀链路</a>
+          <a href="#admin-flow">监控与权限</a>
+          <a href="#runtime-layer">项目运行层</a>
+          <a href="#observability">性能与观测</a>
+          <a href="#gaps">未完成项</a>
+          <a href="#study-path">学习路径</a>
+        </nav>
+      </aside>
+
+      <main>
+        <section class="hero" id="overview">
+          <span class="badge">Vibe Coding 内容平台</span>
+          <h2>一个作品社区，外加一层可运行项目托管能力</h2>
+          <p>
+            这个项目的核心不是单纯“做了很多接口”，而是把两个层次叠在一起：
+            第一层是内容平台，负责用户、作品、评论、点赞、收藏、搜索、文件上传、监控和管理；
+            第二层是运行层，负责把部分作品升级成可预览、可交互、可运行的项目体验。
+            当前这份手册主要解释第一层，也就是你现在这套 Spring Boot 内容平台本身怎么实现。
+          </p>
+          <div class="pill-row">
+            <span class="pill">Spring Boot 3.2.5</span>
+            <span class="pill">MyBatis-Plus + MySQL</span>
+            <span class="pill">Elasticsearch</span>
+            <span class="pill">Redis + Redisson</span>
+            <span class="pill">Kafka</span>
+            <span class="pill">MinIO</span>
+            <span class="pill">Actuator + Micrometer</span>
+          </div>
+        </section>
+
+        <section class="section" id="architecture">
+          <h2>1. 系统架构</h2>
+          <div class="grid two">
+            <article class="card">
+              <h3>在线主应用</h3>
+              <ul>
+                <li><strong>Spring MVC</strong> 提供 REST API 和静态页面托管。</li>
+                <li><strong>MyBatis-Plus</strong> 管理业务表，承担强一致写入。</li>
+                <li><strong>Spring Data Elasticsearch</strong> 负责作品搜索和检索排序。</li>
+                <li><strong>Redis / Redisson</strong> 负责缓存、热榜、幂等关系、限流和分布式锁。</li>
+                <li><strong>Kafka</strong> 用于作品发布、秒杀下单等异步事件。</li>
+                <li><strong>MinIO</strong> 负责文件对象存储和预签名下载。</li>
+              </ul>
+            </article>
+            <article class="card">
+              <h3>系统角色</h3>
+              <ul>
+                <li><strong>游客</strong>：浏览作品、查看预览、看公开评论。</li>
+                <li><strong>普通用户 / 创作者</strong>：登录、发作品、评论、点赞、收藏、上传文件和项目。</li>
+                <li><strong>管理员</strong>：看监控、审核作品、查看运行时状态。</li>
+                <li><strong>平台内部运行器</strong>：拉起可信种子项目，提供可体验入口。</li>
+              </ul>
+            </article>
+          </div>
+
+          <h3>总览图</h3>
+          <pre>Browser / Static SPA
+    -> /api/auth / /api/users / /api/works / /api/files / /api/token-events / /api/admin
+       -> Spring Boot Controllers
+          -> Service Layer
+             -> MySQL (核心业务真相)
+             -> Elasticsearch (搜索和检索视图)
+             -> Redis (缓存 / 热榜 / 限流 / 幂等 / 秒杀库存)
+             -> MinIO (文件对象)
+             -> Kafka (异步事件)
+
+项目运行层
+    -> work_project
+    -> ProjectServiceImpl / ProjectRuntimeServiceImpl
+    -> 静态项目资源 / 可信种子项目运行实例</pre>
+        </section>
+
+        <section class="section" id="modules">
+          <h2>2. 模块拆解</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>模块</th>
+                <th>当前职责</th>
+                <th>核心类</th>
+                <th>依赖组件</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>认证与用户</td>
+                <td>登录、登出、当前用户、用户资料、关注关系、RBAC 角色基础</td>
+                <td><code>AuthServiceImpl</code>、<code>UserServiceImpl</code>、<code>UserRelationServiceImpl</code></td>
+                <td>MySQL、Redis、JWT</td>
+              </tr>
+              <tr>
+                <td>作品系统</td>
+                <td>发布、列表、详情、修改、删除、预览入口</td>
+                <td><code>WorkServiceImpl</code>、<code>WorkController</code></td>
+                <td>MySQL、ES、Redis、Kafka Outbox</td>
+              </tr>
+              <tr>
+                <td>互动系统</td>
+                <td>点赞、收藏、分享、评论、评论分页、防刷</td>
+                <td><code>InteractionServiceImpl</code></td>
+                <td>Redis Set、Redis 限流、MySQL、ES、ZSet</td>
+              </tr>
+              <tr>
+                <td>文件系统</td>
+                <td>单文件上传、分片上传、秒传、预签名 URL、缩略图任务</td>
+                <td><code>FileServiceImpl</code></td>
+                <td>MinIO、MySQL、本地临时分片目录</td>
+              </tr>
+              <tr>
+                <td>搜索与热榜</td>
+                <td>关键词搜索、标签搜索、Redis 热榜排序</td>
+                <td><code>WorkRepository</code>、<code>HotRankServiceImpl</code></td>
+                <td>Elasticsearch、Redis ZSet</td>
+              </tr>
+              <tr>
+                <td>Token 秒杀</td>
+                <td>活动查询、Lua 预扣、异步下单、余额与流水</td>
+                <td><code>TokenEventServiceImpl</code>、<code>TokenClaimConsumer</code></td>
+                <td>Redis Lua、Kafka、MySQL</td>
+              </tr>
+              <tr>
+                <td>管理员监控</td>
+                <td>总览、运行指标、审核、项目运行实例、系统日志摘要</td>
+                <td><code>AdminServiceImpl</code>、<code>AdminController</code></td>
+                <td>Micrometer、Actuator、Redis、MySQL、ES</td>
+              </tr>
+              <tr>
+                <td>运行托管层</td>
+                <td>项目 ZIP 上传、静态入口托管、种子项目运行状态</td>
+                <td><code>ProjectServiceImpl</code>、<code>ProjectRuntimeServiceImpl</code></td>
+                <td>MySQL、文件系统、本地进程</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="section" id="tables">
+          <h2>3. 核心表结构</h2>
+          <p class="muted">
+            平台的真相仍然主要在 MySQL。Elasticsearch 和 Redis 都是派生层或加速层，不是业务真相。
+          </p>
+
+          <div class="grid two">
+            <article class="card">
+              <h3>内容与用户</h3>
+              <ul>
+                <li><code>user</code>：用户基本信息、状态、关注数、作品数</li>
+                <li><code>user_role</code>：RBAC 角色关系，当前至少有 <code>USER</code>、<code>ADMIN</code></li>
+                <li><code>user_follow</code>：关注关系</li>
+                <li><code>work</code>：作品正文、标签、封面和计数字段</li>
+                <li><code>work_comment</code>：评论内容与冗余作者信息</li>
+              </ul>
+            </article>
+            <article class="card">
+              <h3>文件、运行与异步</h3>
+              <ul>
+                <li><code>file_info</code>：对象名、大小、类型、SHA-256、缩略图 URL</li>
+                <li><code>file_upload_task</code>：分片上传任务</li>
+                <li><code>work_project</code>：项目包、入口路径、运行类型、体验 URL</li>
+                <li><code>outbox_event</code>：发布链路异步事件</li>
+                <li><code>processed_event</code>：Kafka 消费幂等记录</li>
+              </ul>
+            </article>
+          </div>
+
+          <h3>秒杀相关</h3>
+          <ul>
+            <li><code>token_event</code>：活动定义、时间窗口、总库存、剩余库存</li>
+            <li><code>token_order</code>：订单状态，支持 <code>PROCESSING</code>、<code>SUCCESS</code></li>
+            <li><code>user_token_log</code>：余额流水</li>
+          </ul>
+        </section>
+
+        <section class="section" id="preview-flow">
+          <h2>4. 预览与体验链路</h2>
+          <p>
+            预览窗口的实现非常直接：后端返回一个 <code>previewUrl</code>，前端把它塞进
+            <code>&lt;iframe&gt;</code>。
+          </p>
+
+          <h3>后端返回什么</h3>
+          <ul>
+            <li>接口：<code>GET /api/works/{id}/preview</code></li>
+            <li>返回对象：<code>PreviewVO(workId, title, type, previewUrl, openUrl)</code></li>
+            <li>实现类：<code>InteractionServiceImpl#preview</code></li>
+          </ul>
+
+          <h3>三类预览来源</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>类型</th>
+                <th>来源</th>
+                <th>例子</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>普通静态作品</td>
+                <td>平台自带 HTML 页面</td>
+                <td><code>/api/previews/work-preview.html?id=123</code></td>
+              </tr>
+              <tr>
+                <td>上传的静态项目</td>
+                <td><code>work_project.preview_url</code></td>
+                <td><code>/api/project-assets/{projectKey}/dist/index.html</code></td>
+              </tr>
+              <tr>
+                <td>可信种子运行项目</td>
+                <td><code>ProjectRuntimeServiceImpl.resolvePreviewUrl</code></td>
+                <td><code>http://127.0.0.1:18011/</code> 这类真实运行地址</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h3>前端怎么显示</h3>
+          <pre>openWork(id)
+  -> GET /api/works/{id}
+  -> GET /api/works/{id}/preview
+  -> 把返回的 previewUrl 写进 iframe src
+  -> 弹窗里展示作品详情 + 评论区 + iframe 预览窗</pre>
+
+          <div class="callout">
+            如果预览页本身还是一个前后端分离项目，那么 iframe 只是外壳，真正能不能“正常用”，取决于那个项目自己的 API 地址、CORS 和运行状态。
+          </div>
+        </section>
+
+        <section class="section" id="publish-flow">
+          <h2>5. 作品发布链路</h2>
+          <h3>当前实现目标</h3>
+          <p>
+            从原来“写 MySQL 后立刻硬写 ES”的 Demo 方式，升级成更接近真实系统的
+            <strong>MySQL 事务 + Outbox + Kafka 异步同步</strong>。
+          </p>
+
+          <h3>时序</h3>
+          <pre>前端 POST /api/works
+  -> WorkServiceImpl.publish
+     -> Redisson 用户级发布锁
+     -> MySQL 写 work
+     -> MySQL 写 outbox_event
+     -> 更新 user.work_count
+     -> 返回成功
+
+异步阶段
+  -> DomainEventPublisher 发布 outbox 到 Kafka
+  -> WorkPublishConsumer 消费
+  -> syncPublishedWork(workId)
+     -> 写 Elasticsearch
+     -> 刷新 Redis ZSet 热榜</pre>
+
+          <h3>为什么这样设计</h3>
+          <ul>
+            <li>主事务里只管把核心业务数据写对。</li>
+            <li>搜索索引和热榜是派生视图，允许异步最终一致。</li>
+            <li>Kafka 关掉时可以本地降级同步，开发环境更容易跑。</li>
+          </ul>
+        </section>
+
+        <section class="section" id="interaction-flow">
+          <h2>6. 互动链路</h2>
+
+          <h3>点赞 / 收藏</h3>
+          <ul>
+            <li>关系存 Redis Set：<code>work:like:{id}</code>、<code>work:favorite:{id}</code></li>
+            <li>通过 Set 天然做幂等，避免重复加计数</li>
+            <li>然后把聚合计数回写 MySQL / ES / 热榜</li>
+          </ul>
+
+          <h3>评论</h3>
+          <ul>
+            <li>评论内容写 <code>work_comment</code></li>
+            <li>冗余保存评论作者昵称和头像，减少评论列表 join 复杂度</li>
+            <li>支持分页：<code>GET /api/works/{id}/comments?page=&size=</code></li>
+          </ul>
+
+          <h3>防刷</h3>
+          <ul>
+            <li>点赞、收藏、分享、评论都接入 Redis 限流</li>
+            <li>评论额外有 30 秒短窗口重复内容去重</li>
+            <li>管理员可删除评论，普通用户只能删自己的评论</li>
+          </ul>
+
+          <div class="callout warn">
+            这还是第一层风控。它能挡住最粗糙的刷子，但还不是完整的反作弊系统。
+          </div>
+        </section>
+
+        <section class="section" id="search-flow">
+          <h2>7. 搜索与热榜</h2>
+
+          <h3>搜索</h3>
+          <ul>
+            <li>关键词搜索走 Elasticsearch 的 <code>match</code></li>
+            <li>标签搜索走标签字段检索</li>
+            <li>作品详情会优先走 Redis 缓存，缓存 miss 再查 ES</li>
+          </ul>
+
+          <h3>热榜</h3>
+          <p>
+            当前热榜不是简单的“查 ES 按 likeCount 排序”，而是以 Redis ZSet 作为主排序层。
+          </p>
+          <ul>
+            <li>Key：<code>work:hot:rank</code></li>
+            <li>分值综合了点赞、收藏、评论、分享、浏览量</li>
+            <li>互动计数变化后通过 <code>HotRankServiceImpl</code> 重新计算 score</li>
+          </ul>
+
+          <pre>GET /api/works/hot
+  -> WorkServiceImpl.listWorks(sort=hot)
+  -> HotRankServiceImpl.topWorks(page, size)
+  -> 从 ZSet 取作品 ID
+  -> 回表 / 回 ES 组装 WorkVO</pre>
+        </section>
+
+        <section class="section" id="upload-flow">
+          <h2>8. 文件系统</h2>
+
+          <h3>单文件上传</h3>
+          <ul>
+            <li><code>POST /api/files/upload</code></li>
+            <li>服务端计算 SHA-256</li>
+            <li>若 <code>file_info.sha256</code> 已存在，则直接秒传复用</li>
+            <li>否则上传 MinIO，保存元信息</li>
+          </ul>
+
+          <h3>分片上传</h3>
+          <pre>1. POST /api/files/multipart/init
+2. POST /api/files/multipart/{uploadId}/chunks/{chunkIndex}
+3. POST /api/files/multipart/{uploadId}/complete</pre>
+
+          <ul>
+            <li>当前分片先落本地临时目录 <code>data/file-upload-chunks</code></li>
+            <li>全部完成后合并，再上传 MinIO</li>
+            <li>完成时再次校验 SHA-256</li>
+          </ul>
+
+          <h3>预签名 URL</h3>
+          <ul>
+            <li><code>GET /api/files/{id}/presigned-url</code></li>
+            <li>通过 MinIO SDK 生成短时可访问地址</li>
+          </ul>
+
+          <h3>缩略图</h3>
+          <ul>
+            <li>当前是异步任务入口</li>
+            <li>图片文件先直接把 <code>thumbnail_url</code> 回填成原图 URL</li>
+            <li>后续可接真正的图像处理流水线</li>
+          </ul>
+        </section>
+
+        <section class="section" id="token-flow">
+          <h2>9. Token 秒杀链路</h2>
+
+          <h3>为什么要改</h3>
+          <p>
+            原来的实现是 Redisson 锁 + Redis 递减 + MySQL 直接落单，适合演示，但不够像真实高并发链路。
+            现在已经升级成 Redis Lua 预扣 + Kafka 异步订单。
+          </p>
+
+          <h3>时序</h3>
+          <pre>前端 POST /api/token-events/{id}/claim
+  -> TokenEventServiceImpl.claim
+     -> Redis 限流
+     -> Redis Lua:
+        1. 检查是否已领取
+        2. 检查库存是否 > 0
+        3. 原子扣减库存
+        4. 把用户写入去重集合
+     -> Kafka 开启: 发 token-claim-topic
+     -> 先返回 PROCESSING 订单
+
+消费者
+  -> TokenClaimConsumer
+  -> EventDeduplicator 防重复消费
+  -> confirmClaim
+     -> MySQL 写 token_order
+     -> MySQL 写 user_token_log
+     -> 刷新 token_event.remaining_stock</pre>
+
+          <h3>状态设计</h3>
+          <ul>
+            <li><code>PROCESSING</code>：预扣成功，但异步订单还没完全落库</li>
+            <li><code>SUCCESS</code>：订单已确认，余额流水已记录</li>
+          </ul>
+        </section>
+
+        <section class="section" id="admin-flow">
+          <h2>10. 监控与权限</h2>
+
+          <h3>权限</h3>
+          <ul>
+            <li>JWT 登录后，<code>JwtInterceptor</code> 解析用户身份</li>
+            <li><code>RbacService</code> 会给用户装配角色集合</li>
+            <li>管理员接口不再只靠前端隐藏按钮，而是后端硬校验 <code>ADMIN</code></li>
+          </ul>
+
+          <h3>监控</h3>
+          <ul>
+            <li><code>/api/admin/overview</code>：业务总览</li>
+            <li><code>/api/admin/metrics/traffic</code>：Micrometer 请求统计摘要</li>
+            <li><code>/api/admin/metrics/actuator</code>：健康检查、JVM、CPU、Tomcat 指标</li>
+            <li><code>/api/admin/metrics/redis</code>：Redis ping、命中率、热榜大小</li>
+            <li><code>/api/admin/metrics/mysql</code>：业务表数量摘要</li>
+          </ul>
+
+          <div class="callout">
+            监控这一块已经从“完全模拟数据”前进到了“真实指标 + 业务摘要”，但距离 Prometheus + Grafana + 告警闭环还有一段路。
+          </div>
+        </section>
+
+        <section class="section" id="runtime-layer">
+          <h2>11. 项目运行层在平台里的位置</h2>
+          <p>
+            这部分不是平台第一主角，但它解释了为什么这个项目和普通内容社区不太一样。
+          </p>
+
+          <ul>
+            <li>上传 ZIP 项目包后，会在 <code>ProjectServiceImpl</code> 里解压、探测入口、生成 <code>work_project</code>。</li>
+            <li>静态项目可以直接映射成 <code>/api/project-assets/**</code> 资源。</li>
+            <li>可信种子项目可以由 <code>ProjectRuntimeServiceImpl</code> 预热运行并返回真实 URL。</li>
+            <li>预览窗口只是 iframe，平台并不“理解”项目内部业务，只负责把入口组织出来。</li>
+          </ul>
+
+          <h3>为什么用户上传项目还不能全部自动运行</h3>
+          <ul>
+            <li>用户代码默认不可信</li>
+            <li>需要隔离 CPU、内存、磁盘、网络和端口</li>
+            <li>需要日志隔离、超时回收、冷启动队列和成本控制</li>
+          </ul>
+        </section>
+
+        <section class="section" id="observability">
+          <h2>12. 性能、缓存与观测思路</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>方向</th>
+                <th>当前实现</th>
+                <th>设计意图</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>详情缓存</td>
+                <td>Redis 缓存 <code>work:info:{id}</code></td>
+                <td>减少详情页反复打 ES / MySQL</td>
+              </tr>
+              <tr>
+                <td>热榜</td>
+                <td>Redis ZSet 主排序</td>
+                <td>把高频读取从 ES 移到内存层</td>
+              </tr>
+              <tr>
+                <td>发布异步化</td>
+                <td>Outbox + Kafka</td>
+                <td>把索引同步从主事务中剥离</td>
+              </tr>
+              <tr>
+                <td>秒杀防打爆</td>
+                <td>Redis Lua + Kafka</td>
+                <td>把库存竞争前置到 Redis 原子层</td>
+              </tr>
+              <tr>
+                <td>互动防刷</td>
+                <td>Redis 限流 + Set 幂等</td>
+                <td>挡掉最粗糙的重复操作</td>
+              </tr>
+              <tr>
+                <td>观测</td>
+                <td>Actuator + Micrometer</td>
+                <td>为真正调优打基础</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="section" id="gaps">
+          <h2>13. 当前未完成项</h2>
+          <ul>
+            <li class="state-warn">Outbox 目前已经入表和异步发布，但还没有定时补偿重放机制。</li>
+            <li class="state-warn">文件分片现在是本地临时目录合并，不是 MinIO 原生 multipart。</li>
+            <li class="state-warn">反作弊还只有第一层，没有设备指纹、黑名单、审计和更细粒度风控。</li>
+            <li class="state-warn">管理员监控还没有接 Prometheus、Grafana、告警通知。</li>
+            <li class="state-warn">运行托管层还没上 Docker / Firecracker 沙箱，用户项目不能安全自动运行后端代码。</li>
+            <li class="state-danger">像 LeStok 这种外部种子项目，平台只能负责“把它跑起来并嵌进去”，不能天然保证那个项目自己的 API、CORS、前端构建和运行时全部永远正确。</li>
+          </ul>
+        </section>
+
+        <section class="section" id="study-path">
+          <h2>14. 推荐学习路径</h2>
+          <ol>
+            <li>先看 Controller，搞清楚接口面。</li>
+            <li>再看 Service，理解真正业务流程。</li>
+            <li>然后看 <code>schema.sql</code>，把表结构和链路对应起来。</li>
+            <li>再看 Redis、ES、Kafka、MinIO 分别在哪些模块里被用到。</li>
+            <li>最后看运行层和计划文档，理解平台为什么要继续往“可运行项目托管”演进。</li>
+          </ol>
+
+          <div class="callout">
+            如果是为了答辩或面试，最值得讲的不是“接口很多”，而是：
+            <strong>你把内容平台的核心链路做到了怎样的分层、缓存、异步、一致性和扩展边界</strong>。
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+  </html>

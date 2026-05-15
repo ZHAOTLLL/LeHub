@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>异步注册流水线</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        color: #14342b;
+        background: linear-gradient(135deg, #f3fbf7, #eef8ff 58%, #fff7ec);
+        font-family: Inter, system-ui, "Microsoft YaHei", sans-serif;
+      }
+      main { padding: 42px; }
+      h1 { margin: 0; font-size: clamp(42px, 8vw, 82px); line-height: .95; max-width: 850px; }
+      p { color: #60766e; line-height: 1.7; max-width: 720px; }
+      .pipeline {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(150px, 1fr));
+        gap: 14px;
+        margin-top: 34px;
+      }
+      .node {
+        min-height: 170px;
+        padding: 18px;
+        border: 1px solid rgba(20, 52, 43, .12);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, .78);
+        box-shadow: 0 20px 52px rgba(20, 52, 43, .10);
+      }
+      .node strong { display: block; font-size: 24px; margin-bottom: 8px; }
+      .status {
+        display: inline-flex;
+        margin-top: 20px;
+        padding: 9px 12px;
+        border-radius: 999px;
+        color: #fff;
+        background: #13a77c;
+      }
+      @media (max-width: 800px) { .pipeline { grid-template-columns: 1fr; } main { padding: 24px; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="status">Kafka event ready</span>
+      <h1>异步注册流水线</h1>
+      <p>一个用于演示用户注册的后端流程页：接口校验、Redisson 分布式锁、MySQL 写入、Redis 缓存、Kafka 事件通知。</p>
+      <section class="pipeline">
+        <article class="node"><strong>1. Validate</strong><p>校验用户名、密码和昵称，返回统一响应格式。</p></article>
+        <article class="node"><strong>2. Lock</strong><p>按用户名加分布式锁，避免并发重复注册。</p></article>
+        <article class="node"><strong>3. Persist</strong><p>写入 MySQL，并把用户基础信息放进 Redis。</p></article>
+        <article class="node"><strong>4. Publish</strong><p>向 Kafka 发布注册事件，后续扩展通知、积分、推荐。</p></article>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vibe Coding</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="主导航">
+        <button class="brand" type="button" data-route="feed">
+          <span class="brand-mark">VC</span>
+          <span>
+            <strong>Vibe Coding</strong>
+            <small>作品灵感社区</small>
+          </span>
+        </button>
+
+        <nav class="nav-list">
+          <button class="nav-item active" type="button" data-route="feed" title="发现">
+            <i data-lucide="sparkles"></i><span>发现</span>
+          </button>
+          <button class="nav-item" type="button" data-route="search" title="搜索">
+            <i data-lucide="search"></i><span>搜索</span>
+          </button>
+          <button class="nav-item" type="button" data-route="publish" title="发布">
+            <i data-lucide="square-pen"></i><span>发布</span>
+          </button>
+          <button class="nav-item" type="button" data-route="hot" title="热榜">
+            <i data-lucide="flame"></i><span>热榜</span>
+          </button>
+          <button class="nav-item accent" type="button" data-route="token" title="Token 秒杀">
+            <i data-lucide="ticket-percent"></i><span>Token 秒杀</span>
+          </button>
+          <button class="nav-item" type="button" data-route="profile" title="我的">
+            <i data-lucide="user-round"></i><span>我的</span>
+          </button>
+          <button class="nav-item admin-link" type="button" data-route="admin" title="管理员监控">
+            <i data-lucide="monitor-cog"></i><span>监控</span>
+          </button>
+        </nav>
+
+        <button class="profile-chip" type="button" data-route="profile">
+          <span class="avatar empty-avatar"><i data-lucide="user-round"></i></span>
+          <span>
+            <strong id="sideUserName">未登录</strong>
+            <small id="sideUserRole">游客模式</small>
+          </span>
+        </button>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div class="searchbox">
+            <i data-lucide="search"></i>
+            <input id="globalSearch" type="search" placeholder="搜索作品、作者、技术栈" autocomplete="off" />
+            <kbd>/</kbd>
+          </div>
+          <div class="top-actions">
+            <button class="icon-btn" id="themeToggle" type="button" title="切换主题">
+              <i data-lucide="sun-medium"></i>
+            </button>
+            <button class="ghost-btn" id="loginButton" type="button">
+              <i data-lucide="log-in"></i><span>登录</span>
+            </button>
+            <button class="primary-btn" type="button" data-route="publish">
+              <i data-lucide="plus"></i><span>发布作品</span>
+            </button>
+          </div>
+        </header>
+
+        <section id="viewRoot" class="view-root" aria-live="polite"></section>
+      </main>
+    </div>
+
+    <dialog class="modal work-modal" id="workModal">
+      <button class="icon-btn close-btn" type="button" data-close-modal title="关闭">
+        <i data-lucide="x"></i>
+      </button>
+      <div id="workModalContent"></div>
+    </dialog>
+
+    <dialog class="modal auth-modal" id="authModal">
+      <button class="icon-btn close-btn" type="button" data-close-modal title="关闭">
+        <i data-lucide="x"></i>
+      </button>
+      <form id="authForm" class="auth-card">
+        <span class="eyebrow">Welcome back</span>
+        <h2 id="authTitle">登录 Vibe Coding</h2>
+        <div class="auth-tabs" role="tablist" aria-label="认证方式">
+          <button class="auth-tab active" type="button" data-auth-mode="login">登录</button>
+          <button class="auth-tab" type="button" data-auth-mode="register">注册</button>
+        </div>
+        <label>
+          账号
+          <input name="username" placeholder="输入用户名" required />
+        </label>
+        <label>
+          密码
+          <input name="password" type="password" placeholder="输入密码" required />
+        </label>
+        <label class="register-only" hidden>
+          昵称
+          <input name="nickname" placeholder="默认使用账号名" />
+        </label>
+        <label class="register-only" hidden>
+          邮箱
+          <input name="email" type="email" placeholder="可选" />
+        </label>
+        <button class="primary-btn" id="authSubmit" type="submit">
+          <i data-lucide="log-in"></i>进入社区
+        </button>
+        <p id="authHint">默认种子账号：admin / 123456，普通用户 lin、mia、chen、ava、noah 密码也是 123456。</p>
+      </form>
+    </dialog>
+
+    <dialog class="modal author-modal" id="authorModal">
+      <button class="icon-btn close-btn" type="button" data-close-modal title="关闭">
+        <i data-lucide="x"></i>
+      </button>
+      <div id="authorModalContent"></div>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+    <script src="./app.js?v=20260513-hot-preview-polish"></script>
+  </body>
+</html>

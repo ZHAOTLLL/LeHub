@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>账本层监控</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <nav class="site-nav" aria-label="主导航">
+      <span class="brand">MyGame 账本</span>
+      <a href="./bridge_test.html" class="is-active">账本监控</a>
+      <a href="./map.html">天下沙盘</a>
+    </nav>
+    <main class="container">
+      <header>
+        <h1>账本层监控</h1>
+        <p class="desc">
+          由 <code>archive_http_bridge</code> 提供数据。请先启动 Raft 集群并生成 <code>test.conf</code>，再启动桥接进程后刷新本页。
+        </p>
+      </header>
+
+      <section class="card">
+        <h2>沙盘世界初始化</h2>
+        <p class="hint">
+          按 Raft 节点数 N：每节点 5 名领主，共 <strong>5N</strong> 名；每名领主 <strong>5000 万两</strong> 白银、<strong>6×6（36）</strong>
+          座城池。名人池默认 <code>config/lord_name_pool.jsonl</code>（随机分配）。已存在 <code>meta/world_version</code> 时跳过。
+        </p>
+        <div class="btn-row">
+          <button type="button" id="btnInitWorld">初始化世界</button>
+        </div>
+        <pre id="initWorldOut" class="row" style="min-height: 3em; white-space: pre-wrap">尚未请求</pre>
+      </section>
+
+      <section class="card">
+        <h2>集群与节点</h2>
+        <p class="hint">GET <code>/api/nodes</code> — 与桥使用的 <code>-c</code> 配置文件一致</p>
+        <button type="button" id="btnRefreshNodes">刷新节点列表</button>
+        <pre id="nodesOut" class="row">尚未加载…</pre>
+      </section>
+
+      <section class="card">
+        <h2>节点运行状态</h2>
+        <p class="hint">
+          GET <code>/api/cluster_status</code> — 对各节点探测一次；Follower 多为 <code>ErrWrongLeader</code>（较快），Leader 会慢一次。
+        </p>
+        <div class="cluster-toolbar">
+          <button type="button" id="btnClusterStatus">刷新状态</button>
+          <label class="hint" style="margin: 0">
+            <input type="checkbox" id="autoCluster" />
+            每 15 秒自动刷新
+          </label>
+          <span id="clusterHint" class="hint" style="margin: 0"></span>
+        </div>
+        <div id="clusterStatusOut" class="cluster-grid row">尚未加载…</div>
+      </section>
+
+      <section class="card">
+        <h2>PutAppend（写入 / 业务命令）</h2>
+        <p class="hint">对应文档 <code>档案账本层-请求示例.md</code>：Op + Key + Value（字符串或兼容格式）</p>
+        <label>
+          Op
+          <input type="text" id="paOp" value="CreateBattleContract" placeholder="CreateBattleContract" />
+        </label>
+        <label>
+          Key
+          <input type="text" id="paKey" value="battle/B001" placeholder="battle/B001" />
+        </label>
+        <label>
+          Value
+          <textarea id="paValue" placeholder="battle_id=B001;territory_id=T100;required_witnesses=3;threshold=2"></textarea>
+        </label>
+        <label>
+          ClientId（幂等）
+          <input type="text" id="paClient" value="lord_demo" />
+        </label>
+        <div class="actions row">
+          <button type="button" id="btnPutAppend">发送 PutAppend</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Get（查询）</h2>
+        <label>
+          Key
+          <input type="text" id="gKey" value="battle/B001" />
+        </label>
+        <div class="actions row">
+          <button type="button" id="btnGet">发送 Get</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>M1 主链路（快捷）</h2>
+        <p class="hint">按顺序调用：下战书 → 三名见证 → 激活 → 打扫战场（使用字符串负载，与文档一致）</p>
+        <div class="actions">
+          <button type="button" id="btnM1All">一键跑完整条 M1</button>
+        </div>
+      </section>
+
+      <section class="card test-panels">
+        <h2>文档用例快捷测试</h2>
+        <p class="hint">
+          与 <code>docs/档案账本层-请求示例.md</code> 中英文 Op 对照。<strong>业务层</strong>（例如是否执行「退位」后果）需在应用逻辑里判断；通过后再调用账本命令写入。下面凡走
+          <code>PutAppend</code>/<code>Get</code> 的都会进 Raft 日志并影响状态机（<code>Get</code> 仍经一次共识线性读）。
+        </p>
+        <p class="hint">
+          <strong>持久化</strong>：Raft 元数据与 KV 快照默认随日志/快照逻辑<strong>自动写盘</strong>（见
+          <code>raftstatePersist&lt;节点号&gt;.txt</code>、<code>snapshotPersist&lt;节点号&gt;.txt</code>）。另提供
+          <code>PersistState</code> RPC（HTTP：<code>GET /api/persist_state</code>）可<strong>显式</strong>刷盘。<strong>增加节点</strong>仍须
+          <code>raftCoreRun -n</code> 与 <code>test.conf</code>，不属于账本 Op。
+        </p>
+
+        <h3>持久化 RPC（联调）</h3>
+        <div class="btn-row">
+          <button type="button" id="btnPersistRaft" title="GET /api/persist_state">全节点：仅刷 Raft 元数据文件</button>
+          <button type="button" id="btnPersistFull" title="GET /api/persist_state?force_kv_snapshot=1">
+            全节点：Raft + 当前 KV 快照
+          </button>
+        </div>
+        <p class="hint">对 <code>test.conf</code> 中<strong>每个</strong>节点各调用一次；Follower 也会写本地文件。</p>
+
+        <h3>主动发起选举（指定节点）</h3>
+        <p class="hint">
+          <code>GET /api/force_election?index=&lt;0..n-1&gt;</code> — 对该节点调用 <code>ForceElection</code>：Follower/Candidate
+          立刻发 RequestVote；若该节点当前是 Leader，会先降级再发起一轮选举（联调用途）。
+        </p>
+        <div class="btn-row">
+          <label class="hint" style="margin: 0; display: flex; align-items: center; gap: 8px">
+            节点 index
+            <input type="number" id="forceElectionIndex" value="0" min="0" style="width: 5rem; margin: 0" />
+          </label>
+          <button type="button" id="btnForceElection">对该节点发起选举</button>
+        </div>
+
+        <h3>§2 基础 KV</h3>
+        <div class="btn-row">
+          <button type="button" id="btnKvPut" title="Op=Put">Put（记录在册）</button>
+          <button type="button" id="btnKvPutCN" title="Op=记录在册">记录在册（中文 Op）</button>
+          <button type="button" id="btnKvAppend" title="Op=Append">Append（罪加一等）</button>
+          <button type="button" id="btnKvAppendCN" title="Op=罪加一等">罪加一等（中文 Op）</button>
+          <button type="button" id="btnKvGetTerritory" title="Get">Get territory/T100（去查！）</button>
+          <button type="button" id="btnKvGetCustom" title="Get">Get custom/demo</button>
+        </div>
+        <p class="hint">Put 写入 <code>custom/demo</code>；Append 向 <code>log/battle/B001</code> 追加一段文本。</p>
+
+        <h3>§3 战斗 M1 · 分步（新战局 ID）</h3>
+        <p class="hint">
+          使用内存中的 <code>sandboxBattleId</code>（点「① 下战书」生成）。用于在未清空集群时仍能单步联调；与上方固定
+          <code>B001</code> 一键流程互不冲突。
+        </p>
+        <div class="btn-row">
+          <button type="button" id="btnM1StepCreate">① 下战书 CreateBattleContract</button>
+          <button type="button" id="btnM1StepW1">② Join W01</button>
+          <button type="button" id="btnM1StepW2">③ Join W02</button>
+          <button type="button" id="btnM1StepW3">④ Join W03</button>
+          <button type="button" id="btnM1StepAct">⑤ ActivateBattle</button>
+          <button type="button" id="btnM1StepCommit">⑥ CommitBattleResult</button>
+          <button type="button" id="btnM1StepGet">Get 当前 sandbox 战局</button>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="btnM1CNCreate" title="Op=下战书">下战书（中文 Op，新 ID）</button>
+        </div>
+
+        <h3>§4 权力治理（M2）</h3>
+        <div class="btn-row">
+          <button type="button" id="btnM2All">一键：请天子退位 → 廷议投票×2 → 颁布诏书</button>
+          <button type="button" id="btnM2Get">Get 最近一次治理提案</button>
+        </div>
+        <p class="hint">每次一键会生成新的 <code>proposal_id</code>（时间戳）；通过后可 Get <code>governance/&lt;id&gt;</code> 查看。</p>
+
+        <h3>§5 其他写入</h3>
+        <div class="btn-row">
+          <button type="button" id="btnDefect" title="DefectPlayer / 改换门庭">DefectPlayer（改换门庭）</button>
+          <button type="button" id="btnTerritory" title="UpdateTerritoryOwnership / 割地">UpdateTerritoryOwnership（割地）</button>
+          <button type="button" id="btnResource" title="AdjustPlayerResource / 赔款">AdjustPlayerResource（赔款）</button>
+        </div>
+        <p class="hint">
+          Defect 默认 <code>T100</code>：lord_A → lord_B（需领地当前归属为 lord_A、且无战斗锁，可先跑通 M1 再测）。割地 / 赔款为通用覆盖写路径，按文档示例键名。
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>输出</h2>
+        <div class="btn-row" style="margin-bottom: 8px">
+          <button type="button" id="btnClearLog" class="hint">清空输出</button>
+        </div>
+        <pre id="logArea">等待操作…</pre>
+      </section>
+    </main>
+
+    <script>
+      const logArea = document.getElementById("logArea");
+      const nodesOut = document.getElementById("nodesOut");
+      const clusterStatusOut = document.getElementById("clusterStatusOut");
+      const clusterHint = document.getElementById("clusterHint");
+      let clusterAutoTimer = null;
+
+      function log(line) {
+        logArea.textContent += line + "\n";
+        logArea.scrollTop = logArea.scrollHeight;
+      }
+
+      function clearLog() {
+        logArea.textContent = "";
+      }
+
+      async function refreshNodes() {
+        try {
+          const r = await fetch("/api/nodes");
+          const t = await r.text();
+          nodesOut.textContent = t;
+        } catch (e) {
+          nodesOut.textContent = "请求失败: " + e;
+        }
+      }
+
+      function roleLabel(role) {
+        if (role === "leader") return "Leader";
+        if (role === "follower") return "Follower";
+        if (role === "unreachable") return "不可达";
+        return role || "未知";
+      }
+
+      async function refreshClusterStatus() {
+        clusterHint.textContent = "请求中…";
+        try {
+          const r = await fetch("/api/cluster_status");
+          const text = await r.text();
+          let data;
+          try {
+            data = JSON.parse(text);
+          } catch (_) {
+            clusterStatusOut.textContent = text;
+            clusterHint.textContent = "";
+            return;
+          }
+          const hint = data.recent_leader_hint;
+          clusterHint.textContent =
+            typeof hint === "number" ? "recent_leader_hint: " + hint + "（桥侧缓存，供路由参考）" : "";
+          const nodes = data.nodes || [];
+          if (nodes.length === 0) {
+            clusterStatusOut.textContent = "无节点（桥未加载 test.conf？）";
+            return;
+          }
+          const sorted = [...nodes].sort((a, b) => a.index - b.index);
+          clusterStatusOut.innerHTML = sorted
+            .map((n) => {
+              const cls = "node-card role-" + (n.role || "unknown");
+              return (
+                '<div class="' +
+                cls +
+                '"><strong>节点 ' +
+                n.index +
+                "</strong>" +
+                roleLabel(n.role) +
+                '<div class="err-line">' +
+                (n.err || "") +
+                "</div></div>"
+              );
+            })
+            .join("");
+        } catch (e) {
+          clusterStatusOut.textContent = "请求失败: " + e;
+          clusterHint.textContent = "";
+        }
+      }
+
+      async function putAppend(op, key, value, clientId) {
+        const body = new URLSearchParams();
+        body.set("op", op);
+        body.set("key", key);
+        body.set("value", value);
+        body.set("client_id", clientId);
+        const r = await fetch("/api/putappend", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body,
+        });
+        return { status: r.status, text: await r.text() };
+      }
+
+      async function getKey(key, clientId) {
+        const q = new URLSearchParams({ key, client_id: clientId });
+        const r = await fetch("/api/get?" + q.toString());
+        return { status: r.status, text: await r.text() };
+      }
+
+      let m1SandboxBid = null;
+      let lastGovernanceProposalId = null;
+
+      function clientBase() {
+        return document.getElementById("paClient").value.trim() || "lord_demo";
+      }
+
+      async function runSteps(title, steps, cid) {
+        log("—— " + title + " ——");
+        for (const [op, key, val] of steps) {
+          log(">> " + op + " " + key);
+          const res = await putAppend(op, key, val, cid);
+          log("   " + res.text);
+          try {
+            const j = JSON.parse(res.text);
+            if (!j.ok) {
+              log("!! 中止: " + j.err);
+              return false;
+            }
+          } catch (_) {}
+        }
+        return true;
+      }
+
+      document.getElementById("btnClearLog").addEventListener("click", () => {
+        clearLog();
+        log("已清空。继续操作将追加在下面。\n");
+      });
+
+      async function persistAll(forceKv) {
+        log("—— PersistState 全节点 force_kv_snapshot=" + forceKv + " ——");
+        try {
+          const r = await fetch("/api/persist_state?force_kv_snapshot=" + (forceKv ? "1" : "0"));
+          log(await r.text());
+        } catch (e) {
+          log("请求失败: " + e);
+        }
+      }
+      document.getElementById("btnPersistRaft").addEventListener("click", () => persistAll(false));
+      document.getElementById("btnPersistFull").addEventListener("click", () => persistAll(true));
+
+      document.getElementById("btnForceElection").addEventListener("click", async () => {
+        let idx = parseInt(document.getElementById("forceElectionIndex").value, 10);
+        if (Number.isNaN(idx) || idx < 0) idx = 0;
+        log("—— ForceElection index=" + idx + " ——");
+        try {
+          const r = await fetch("/api/force_election?index=" + idx);
+          log(await r.text());
+        } catch (e) {
+          log("请求失败: " + e);
+        }
+      });
+
+      document.getElementById("btnKvPut").addEventListener("click", async () => {
+        const cid = clientBase() + "_kv";
+        log("—— §2 Put（记录在册） ——");
+        log(">> Put custom/demo");
+        log("   " + (await putAppend("Put", "custom/demo", "hello archive", cid)).text);
+      });
+      document.getElementById("btnKvPutCN").addEventListener("click", async () => {
+        const cid = clientBase() + "_kv";
+        log("—— §2 记录在册（中文 Op） ——");
+        log(">> 记录在册 custom/demo");
+        log("   " + (await putAppend("记录在册", "custom/demo", "hello archive", cid)).text);
+      });
+      document.getElementById("btnKvAppend").addEventListener("click", async () => {
+        const cid = clientBase() + "_kv";
+        log("—— §2 Append（罪加一等） ——");
+        log(">> Append log/battle/B001");
+        log("   " + (await putAppend("Append", "log/battle/B001", "step2", cid)).text);
+      });
+      document.getElementById("btnKvAppendCN").addEventListener("click", async () => {
+        const cid = clientBase() + "_kv";
+        log("—— §2 罪加一等（中文 Op） ——");
+        log(">> 罪加一等 log/battle/B001");
+        log("   " + (await putAppend("罪加一等", "log/battle/B001", "step2", cid)).text);
+      });
+      document.getElementById("btnKvGetTerritory").addEventListener("click", async () => {
+        const cid = clientBase() + "_kv";
+        log("—— §2 Get territory/T100 ——");
+        log(">> Get territory/T100");
+        log("   " + (await getKey("territory/T100", cid)).text);
+      });
+      document.getElementById("btnKvGetCustom").addEventListener("click", async () => {
+        const cid = clientBase() + "_kv";
+        log("—— §2 Get custom/demo ——");
+        log("   " + (await getKey("custom/demo", cid)).text);
+      });
+
+      function requireSandboxBid() {
+        if (!m1SandboxBid) {
+          window.alert("请先点击「① 下战书」生成 sandbox 战局 ID。");
+          return false;
+        }
+        return true;
+      }
+
+      document.getElementById("btnM1StepCreate").addEventListener("click", async () => {
+        m1SandboxBid = "B" + Date.now();
+        const bid = m1SandboxBid;
+        const cid = clientBase() + "_m1s";
+        const key = "battle/" + bid;
+        const val = "battle_id=" + bid + ";territory_id=T100;required_witnesses=3;threshold=2";
+        log("—— M1 ① 新战局 " + bid + " ——");
+        log(">> CreateBattleContract " + key);
+        log("   " + (await putAppend("CreateBattleContract", key, val, cid)).text);
+      });
+      document.getElementById("btnM1CNCreate").addEventListener("click", async () => {
+        m1SandboxBid = "B" + Date.now();
+        const bid = m1SandboxBid;
+        const cid = clientBase() + "_m1s";
+        const key = "battle/" + bid;
+        const val = "battle_id=" + bid + ";territory_id=T100;required_witnesses=3;threshold=2";
+        log("—— M1 ① 下战书（中文 Op） " + bid + " ——");
+        log(">> 下战书 " + key);
+        log("   " + (await putAppend("下战书", key, val, cid)).text);
+      });
+      document.getElementById("btnM1StepW1").addEventListener("click", async () => {
+        if (!requireSandboxBid()) return;
+        const bid = m1SandboxBid;
+        const cid = clientBase() + "_m1s";
+        const key = "battle/" + bid + "/witness/W01";
+        log(">> JoinAsWitness " + key);
+        log("   " + (await putAppend("JoinAsWitness", key, "battle_id=" + bid + ";witness_id=W01", cid)).text);
+      });
+      document.getElementById("btnM1StepW2").addEventListener("click", async () => {
+        if (!requireSandboxBid()) return;
+        const bid = m1SandboxBid;
+        const cid = clientBase() + "_m1s";
+        const key = "battle/" + bid + "/witness/W02";
+        log(">> JoinAsWitness " + key);
+        log("   " + (await putAppend("JoinAsWitness", key, "battle_id=" + bid + ";witness_id=W02", cid)).text);
+      });
+      document.getElementById("btnM1StepW3").addEventListener("click", async () => {
+        if (!requireSandboxBid()) return;
+        const bid = m1SandboxBid;
+        const cid = clientBase() + "_m1s";
+        const key = "battle/" + bid + "/witness/W03";
+        log(">> JoinAsWitness " + key);
+        log("   " + (await putAppend("JoinAsWitness", key, "battle_id=" + bid + ";witness_id=W03", cid)).text);
+      });
+      document.getElementById("btnM1StepAct").addEventListener("click", async () => {
+        if (!requireSandboxBid()) return;
+        const bid = m1SandboxBid;
+        const cid = clientBase() + "_m1s";
+        const key = "battle/" + bid + "/activate";
+        log(">> ActivateBattle " + key);
+        log("   " + (await putAppend("ActivateBattle", key, "battle_id=" + bid, cid)).text);
+      });
+      document.getElementById("btnM1StepCommit").addEventListener("click", async () => {
+        if (!requireSandboxBid()) return;
+        const bid = m1SandboxBid;
+        const cid = clientBase() + "_m1s";
+        const key = "battle/" + bid + "/settlement";
+        log(">> CommitBattleResult " + key);
+        log(
+          "   " +
+            (
+              await putAppend(
+                "CommitBattleResult",
+                key,
+                "battle_id=" + bid + ";winner_id=lord_A;loser_id=lord_B;resource_delta=100",
+                cid,
+              )
+            ).text,
+        );
+      });
+      document.getElementById("btnM1StepGet").addEventListener("click", async () => {
+        if (!requireSandboxBid()) return;
+        const bid = m1SandboxBid;
+        const cid = clientBase() + "_m1s";
+        log(">> Get battle/" + bid);
+        log("   " + (await getKey("battle/" + bid, cid)).text);
+      });
+
+      document.getElementById("btnM2All").addEventListener("click", async () => {
+        clearLog();
+        const cid = clientBase() + "_m2";
+        lastGovernanceProposalId = "G" + Date.now();
+        const gid = lastGovernanceProposalId;
+        const ok = await runSteps("M2 治理", [
+          [
+            "ProposeDepose",
+            "governance/" + gid,
+            "proposal_id=" +
+              gid +
+              ";proposal_type=DEPOSE;target_leader_id=king_0;proposer_id=king_2;pass_threshold=2",
+          ],
+          [
+            "CastGovernanceVote",
+            "governance/" + gid + "/vote/king_1",
+            "proposal_id=" + gid + ";voter_id=king_1;vote=approve",
+          ],
+          [
+            "CastGovernanceVote",
+            "governance/" + gid + "/vote/king_2",
+            "proposal_id=" + gid + ";voter_id=king_2;vote=approve",
+          ],
+          ["FinalizeGovernance", "governance/" + gid + "/finalize", "proposal_id=" + gid],
+        ], cid);
+        if (ok && lastGovernanceProposalId) {
+          log(">> Get governance/" + gid);
+          log("   " + (await getKey("governance/" + gid, cid)).text);
+        }
+      });
+      document.getElementById("btnM2Get").addEventListener("click", async () => {
+        if (!lastGovernanceProposalId) {
+          window.alert("请先跑一遍「一键 M2」生成 proposal_id。");
+          return;
+        }
+        const cid = clientBase() + "_m2";
+        const k = "governance/" + lastGovernanceProposalId;
+        log(">> Get " + k);
+        log("   " + (await getKey(k, cid)).text);
+      });
+
+      document.getElementById("btnDefect").addEventListener("click", async () => {
+        const cid = clientBase() + "_misc";
+        log("—— DefectPlayer（改换门庭） ——");
+        log(">> DefectPlayer territory/T100/defect");
+        log(
+          "   " +
+            (
+              await putAppend(
+                "DefectPlayer",
+                "territory/T100/defect",
+                "territory_id=T100;from_lord_id=lord_A;to_lord_id=lord_B",
+                cid,
+              )
+            ).text,
+        );
+      });
+      document.getElementById("btnTerritory").addEventListener("click", async () => {
+        const cid = clientBase() + "_misc";
+        log("—— UpdateTerritoryOwnership（割地） ——");
+        log(">> UpdateTerritoryOwnership territory/T100");
+        log("   " + (await putAppend("UpdateTerritoryOwnership", "territory/T100", "owner_id=lord_C", cid)).text);
+      });
+      document.getElementById("btnResource").addEventListener("click", async () => {
+        const cid = clientBase() + "_misc";
+        log("—— AdjustPlayerResource（赔款） ——");
+        log(">> AdjustPlayerResource player/lord_B/resource");
+        log("   " + (await putAppend("AdjustPlayerResource", "player/lord_B/resource", "delta=-50", cid)).text);
+      });
+
+      document.getElementById("btnInitWorld").addEventListener("click", async () => {
+        const out = document.getElementById("initWorldOut");
+        out.textContent = "请求中…";
+        try {
+          const r = await fetch("/api/init_world?" + new URLSearchParams({ seed: String(Date.now()) }));
+          out.textContent = await r.text();
+        } catch (e) {
+          out.textContent = String(e);
+        }
+      });
+      document.getElementById("btnRefreshNodes").addEventListener("click", refreshNodes);
+      document.getElementById("btnClusterStatus").addEventListener("click", refreshClusterStatus);
+      document.getElementById("autoCluster").addEventListener("change", (ev) => {
+        if (clusterAutoTimer) {
+          clearInterval(clusterAutoTimer);
+          clusterAutoTimer = null;
+        }
+        if (ev.target.checked) {
+          refreshClusterStatus();
+          clusterAutoTimer = setInterval(refreshClusterStatus, 15000);
+        }
+      });
+
+      document.getElementById("btnPutAppend").addEventListener("click", async () => {
+        clearLog();
+        const op = document.getElementById("paOp").value.trim();
+        const key = document.getElementById("paKey").value.trim();
+        const value = document.getElementById("paValue").value;
+        const clientId = document.getElementById("paClient").value.trim() || "http_bridge";
+        log("PutAppend: " + op + " " + key);
+        const res = await putAppend(op, key, value, clientId);
+        log("HTTP " + res.status + " " + res.text);
+      });
+
+      document.getElementById("btnGet").addEventListener("click", async () => {
+        clearLog();
+        const key = document.getElementById("gKey").value.trim();
+        const clientId = document.getElementById("paClient").value.trim() || "http_bridge";
+        log("Get: " + key);
+        const res = await getKey(key, clientId);
+        log("HTTP " + res.status + " " + res.text);
+      });
+
+      document.getElementById("btnM1All").addEventListener("click", async () => {
+        clearLog();
+        const cid = document.getElementById("paClient").value.trim() || "lord_demo";
+        const steps = [
+          ["CreateBattleContract", "battle/B001", "battle_id=B001;territory_id=T100;required_witnesses=3;threshold=2"],
+          ["JoinAsWitness", "battle/B001/witness/W01", "battle_id=B001;witness_id=W01"],
+          ["JoinAsWitness", "battle/B001/witness/W02", "battle_id=B001;witness_id=W02"],
+          ["JoinAsWitness", "battle/B001/witness/W03", "battle_id=B001;witness_id=W03"],
+          ["ActivateBattle", "battle/B001/activate", "battle_id=B001"],
+          [
+            "CommitBattleResult",
+            "battle/B001/settlement",
+            "battle_id=B001;winner_id=lord_A;loser_id=lord_B;resource_delta=100",
+          ],
+        ];
+        for (const [op, key, val] of steps) {
+          log(">> " + op + " " + key);
+          const res = await putAppend(op, key, val, cid);
+          log("   " + res.text);
+          try {
+            const j = JSON.parse(res.text);
+            if (!j.ok) {
+              log("!! 中止: " + j.err);
+              return;
+            }
+          } catch (_) {}
+        }
+        log(">> Get battle/B001");
+        log("   " + (await getKey("battle/B001", cid)).text);
+      });
+
+      refreshNodes();
+      refreshClusterStatus();
+    </script>
+  </body>
+</html>

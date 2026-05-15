@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>作品瀑布流探索</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        color: #17241f;
+        background: #f7fbf8;
+        font-family: Inter, system-ui, "Microsoft YaHei", sans-serif;
+      }
+      header {
+        min-height: 300px;
+        padding: 42px;
+        color: #fff;
+        background:
+          linear-gradient(135deg, rgba(12, 34, 28, .82), rgba(19, 167, 124, .54)),
+          url("https://images.unsplash.com/photo-1518005020951-eccb494ad742?auto=format&fit=crop&w=1400&q=80") center/cover;
+      }
+      h1 { margin: 0; font-size: clamp(42px, 8vw, 82px); line-height: .95; max-width: 760px; }
+      header p { max-width: 640px; line-height: 1.7; }
+      .grid {
+        padding: 24px;
+        columns: 3 220px;
+        column-gap: 14px;
+      }
+      .card {
+        break-inside: avoid;
+        margin: 0 0 14px;
+        padding: 16px;
+        border: 1px solid rgba(31, 68, 55, .12);
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: 0 18px 44px rgba(31, 68, 55, .10);
+      }
+      .card:nth-child(2n) { min-height: 180px; }
+      .card:nth-child(3n) { min-height: 240px; }
+      .tag {
+        display: inline-block;
+        padding: 6px 10px;
+        border-radius: 999px;
+        color: #0d7d5d;
+        background: rgba(19, 167, 124, .12);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="tag">Frontend prototype</span>
+      <h1>作品瀑布流探索</h1>
+      <p>一个面向 Vibe Coding 社区的视觉实验：让技术作品也能像灵感笔记一样轻松浏览、收藏和讨论。</p>
+    </header>
+    <section class="grid">
+      <article class="card"><span class="tag">卡片</span><h2>作品摘要</h2><p>标题、简介、作者、标签、点赞收藏组成最小信息单元。</p></article>
+      <article class="card"><span class="tag">交互</span><h2>细节弹层</h2><p>点击作品后展示真实页面预览和讨论区。</p></article>
+      <article class="card"><span class="tag">搜索</span><h2>标签筛选</h2><p>先模拟本地过滤，后续替换为 Elasticsearch 查询。</p></article>
+      <article class="card"><span class="tag">发布</span><h2>创作者路径</h2><p>从作品上传到 Kafka 异步处理都保留清晰入口。</p></article>
+      <article class="card"><span class="tag">移动端</span><h2>底部导航</h2><p>窄屏下保留核心功能，减少认知负担。</p></article>
+    </section>
+  </body>
+</html>

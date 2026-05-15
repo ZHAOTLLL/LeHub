@@ -1,0 +1,17 @@
+# 第三方源码与 muduo 编译产物（需要时在 third_party/muduo 执行 ./build.sh install）
+third_party/muduo
+third_party/build
+
+!bin/test.conf
+.idea
+bin
+cmake-build-debug
+lib
+
+*.out
+*.a
+
+# Raft 本地持久化与联调生成（勿提交）
+raftstatePersist*.txt
+snapshotPersist*.txt
+/test.conf
