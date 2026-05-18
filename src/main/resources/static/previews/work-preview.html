@@ -216,27 +216,40 @@ Page&lt;Work&gt; searchByKeyword(String keyword, Pageable pageable);
 
 @Query("{\\"bool\\":{\\"must\\":[{\\"term\\":{\\"status\\":1}},{\\"term\\":{\\"deleted\\":0}},{\\"match\\":{\\"tags\\":\\"?0\\"}}]}}")
 Page&lt;Work&gt; searchByTag(String tag, Pageable pageable);`,
-        "并发实验记录": `// 并发控制：发布作品使用用户维度锁，浏览量异步回写
+        "并发实验记录": `// 并发控制：用户维度锁 + 事务提交后同步索引
 public Work publish(Long userId, WorkPublishDTO dto) {
     RLock lock = redissonClient.getLock("lock:user:publish:" + userId);
+    boolean locked = false;
     try {
-        lock.lock(3, TimeUnit.SECONDS);
+        // 第一个参数是最多等待 3 秒，第二个参数是锁租约 30 秒。
+        locked = lock.tryLock(3, 30, TimeUnit.SECONDS);
+        if (!locked) throw new RuntimeException("发布太频繁，请稍后重试");
+
         Work work = new Work();
         work.setUserId(userId);
         work.setTitle(dto.getTitle());
         workMapper.insert(work);
-        workRepository.save(work);
-        updateHotRankAsync(work);
+        outboxService.saveWorkPublishedEvent(work.getId());
+
+        // 事务提交后再同步 ES/Redis，避免索引读到未提交数据。
+        afterCommit(() -> workIndexService.syncPublishedWork(work.getId()));
         return work;
+    } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new RuntimeException("发布被中断，请重试");
     } finally {
-        if (lock.isHeldByCurrentThread()) lock.unlock();
+        if (locked && lock.isHeldByCurrentThread()) lock.unlock();
     }
 }
 
 @Async("taskExecutor")
 public void syncViewCountToDbAsync(Long workId) {
-    Long count = Long.parseLong(redisTemplate.opsForValue().get("work:view:" + workId).toString());
-    // 读取 Redis 计数后回写 MySQL 和 ES
+    // 这个方法放在独立 Bean 中调用，避免同类自调用导致 @Async 失效。
+    Long delta = redisCounter.getAndDelete("work:view:" + workId);
+    if (delta != null && delta > 0) {
+        workMapper.increaseViewCount(workId, delta);
+        workIndexService.syncPublishedWork(workId);
+    }
 }`,
         "Kafka 消费补偿台": `// Kafka 开关：默认关闭，开启后发送注册/发布事件
 @Value("\${app.kafka.enabled:false}")
@@ -254,7 +267,7 @@ private void sendKafkaEvent(String topic, String message, Long workId) {
 public void consume(String message) {
     // 可在这里做补偿、通知、索引修复或死信记录
 }`,
-        "Redis 热榜实验室": `// 热榜：发布和互动后维护统计，列表从 ES 按热度字段排序
+        "Redis 热榜实验室": `// 热榜：发布和互动后同步 Redis ZSet，列表直接读 ZSet
 @GetMapping("/hot")
 public R&lt;Page&lt;WorkVO&gt;&gt; hotList(@RequestHeader(value = "userId", required = false) Long userId) {
     WorkQueryDTO dto = new WorkQueryDTO();
@@ -262,33 +275,35 @@ public R&lt;Page&lt;WorkVO&gt;&gt; hotList(@RequestHeader(value = "userId", requ
     return R.success(workService.listWorks(userId, dto));
 }
 
-@Async("taskExecutor")
-public void updateHotRankAsync(Work work) {
+public void syncWork(Long workId) {
+    Work work = workMapper.selectById(workId);
+    if (work == null || work.getDeleted() == 1) {
+        redisTemplate.opsForZSet().remove("work:hot:rank", workId);
+        return;
+    }
     String hotKey = "work:hot:rank";
-    double score = work.getLikeCount() + work.getViewCount() / 100.0;
-    redisTemplate.opsForZSet().add(hotKey, work.getId(), score);
+    double score = work.getLikeCount() * 5.0
+            + work.getFavoriteCount() * 4.0
+            + Math.log10(work.getViewCount() + 1) * 2.0;
+    redisTemplate.opsForZSet().add(hotKey, workId, score);
 }`,
-        "Token 秒杀动效稿": `// Token 秒杀：Redis 扣库存 + Redisson 防重复 + MySQL 订单
+        "Token 秒杀动效稿": `// Token 秒杀：Redis Lua 原子扣库存 + MySQL 订单幂等
 @PostMapping("/{id}/claim")
 public R&lt;TokenOrder&gt; claim(@RequestHeader("userId") Long userId, @PathVariable Long id) {
     return R.success(tokenEventService.claim(userId, id));
 }
 
 public TokenOrder claim(Long userId, Long eventId) {
-    RLock lock = redissonClient.getLock("lock:token-event:" + eventId + ":" + userId);
-    lock.lock(5, TimeUnit.SECONDS);
-    try {
-        Long stock = redisTemplate.opsForValue().decrement("token:event:stock:" + eventId);
-        if (stock == null || stock < 0) throw new RuntimeException("库存不足");
-        TokenOrder order = new TokenOrder();
-        order.setEventId(eventId);
-        order.setUserId(userId);
-        order.setStatus("SUCCESS");
-        tokenOrderMapper.insert(order);
-        return order;
-    } finally {
-        if (lock.isHeldByCurrentThread()) lock.unlock();
-    }
+    // Lua 内部一次完成：查重、查库存、扣库存、记录已领取用户。
+    Long result = stringRedisTemplate.execute(
+            CLAIM_SCRIPT,
+            List.of("token:event:stock:" + eventId, "token:event:users:" + eventId),
+            String.valueOf(userId));
+    if (Long.valueOf(2).equals(result)) return existingOrder(eventId, userId);
+    if (!Long.valueOf(1).equals(result)) throw new RuntimeException("库存不足");
+
+    // 扣减成功后创建订单；生产环境可发 Kafka 异步削峰。
+    return confirmClaim(eventId, userId);
 }`,
         "管理员监控大屏": `// 管理监控：聚合业务表、Redis、Kafka 配置和审核队列
 @GetMapping("/overview")
@@ -317,7 +332,7 @@ public List&lt;String&gt; tags(AiTextDTO dto) {
     addIf(text, tags, "agent", "AI Agent");
     return new ArrayList&lt;&gt;(tags).subList(0, Math.min(tags.size(), 5));
 }`,
-        "发布页体验打磨": `// 发布页：封面上传后发布作品，MySQL + ES 双写
+        "发布页体验打磨": `// 发布页：封面上传后发布作品，主库落库后事件驱动同步 ES/热榜
 async function publish() {
   const fileInfo = await apiRequest("/files/upload", { method: "POST", body: formData });
   await apiRequest("/works", {

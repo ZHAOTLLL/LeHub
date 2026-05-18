@@ -12,6 +12,7 @@
 // RPC服务提供者：基于Muduo网络库实现RPC服务器，提供服务的注册和调用分发
 // 主要方法：NotifyService、Run、注册服务、启动TCP服务器、处理RPC请求
 #ifndef MPRPCPROVIDER_H
+#define MPRPCPROVIDER_H
 // todo:现在rpc客户端变成了 长连接，因此rpc服务器这边最好提供一个定时器，用以断开很久没有请求的连接。
 // todo：为了配合这个，那么rpc客户端那边每次发送之前也需要真正的
 class RpcProvider {
@@ -45,3 +46,5 @@ class RpcProvider {
  public:
   ~RpcProvider();
 };
+
+#endif  // MPRPCPROVIDER_H

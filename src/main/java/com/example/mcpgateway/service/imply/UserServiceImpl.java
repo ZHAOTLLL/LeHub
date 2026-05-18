@@ -14,7 +14,6 @@ import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.util.concurrent.TimeUnit;
@@ -28,6 +27,7 @@ public class UserServiceImpl implements UserService {
     private final RedissonClient redissonClient;
     private final RedisTemplate<String, Object> redisTemplate;
     private final KafkaTemplate<String, String> kafkaTemplate;
+    private final UserNotificationService userNotificationService;
 
     @Value("${app.kafka.enabled:false}")
     private boolean kafkaEnabled;
@@ -70,7 +70,7 @@ public class UserServiceImpl implements UserService {
 
             sendKafkaEvent(TOPIC_USER_REGISTER, JSON.toJSONString(user), "用户注册", user.getId());
 
-            sendWelcomeNotification(user);
+            userNotificationService.sendWelcomeNotification(user);
 
             return user;
 
@@ -99,18 +99,6 @@ public class UserServiceImpl implements UserService {
             redisTemplate.opsForValue().set(cacheKey, user, 1, TimeUnit.HOURS);
         }
         return user;
-    }
-
-    @Async("taskExecutor")
-    public void sendWelcomeNotification(User user) {
-        try {
-            log.info("异步发送欢迎通知给用户:{}，线程名:{}",
-                    user.getUsername(), Thread.currentThread().getName());
-            Thread.sleep(1000);
-            log.info("欢迎通知发送完成，用户:{}", user.getUsername());
-        } catch (Exception e) {
-            log.error("发送欢迎通知失败", e);
-        }
     }
 
     private void sendKafkaEvent(String topic, String message, String eventName, Long userId) {

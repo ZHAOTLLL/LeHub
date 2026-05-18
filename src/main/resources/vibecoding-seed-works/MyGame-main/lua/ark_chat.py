@@ -17,9 +17,15 @@ def extract_text(data):
         output = data.get("output")
         if isinstance(output, list):
             texts = []
+            fallback_texts = []
             for item in output:
                 if not isinstance(item, dict):
                     continue
+                summary = item.get("summary")
+                if isinstance(summary, list):
+                    for block in summary:
+                        if isinstance(block, dict) and isinstance(block.get("text"), str) and block.get("text"):
+                            fallback_texts.append(block["text"])
                 content = item.get("content")
                 if isinstance(content, list):
                     for block in content:
@@ -28,10 +34,14 @@ def extract_text(data):
                         text = block.get("text")
                         if isinstance(text, str) and text:
                             texts.append(text)
-                        elif block.get("type") == "output_text" and isinstance(block.get("text"), str):
-                            texts.append(block["text"])
+                        elif block.get("type") == "output_text":
+                            output_text = block.get("output_text") or block.get("text")
+                            if isinstance(output_text, str) and output_text:
+                                texts.append(output_text)
             if texts:
                 return "\n".join(texts)
+            if fallback_texts:
+                return "\n".join(fallback_texts)
         error = data.get("error")
         if isinstance(error, dict):
             msg = error.get("message")
@@ -67,6 +77,16 @@ def main():
       return 1
 
     try:
+      http_timeout = float(os.environ.get("ARK_HTTP_TIMEOUT_SEC", "35"))
+    except Exception:
+      http_timeout = 35.0
+    try:
+      max_tokens = int(req.get("max_tokens", os.environ.get("ARK_MAX_OUTPUT_TOKENS", 256)))
+    except Exception:
+      max_tokens = 256
+    max_tokens = min(max(max_tokens, 64), 1024)
+
+    try:
       payload = {
           "model": model,
           "input": [
@@ -81,7 +101,7 @@ def main():
               }
           ],
           "temperature": float(req.get("temperature", 0.2)),
-          "max_output_tokens": int(req.get("max_tokens", 128)),
+          "max_output_tokens": max_tokens,
       }
       request = urllib.request.Request(
           "https://ark.cn-beijing.volces.com/api/v3/responses",
@@ -92,7 +112,7 @@ def main():
           },
           method="POST",
       )
-      with urllib.request.urlopen(request, timeout=60) as response:
+      with urllib.request.urlopen(request, timeout=http_timeout) as response:
           data = json.loads(response.read().decode("utf-8"))
       content = extract_text(data)
       if not content:

@@ -19,7 +19,6 @@ import io.minio.http.Method;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -40,6 +39,7 @@ public class FileServiceImpl implements FileService {
     private final MinioClient minioClient;
     private final FileMapper fileMapper;
     private final FileUploadTaskMapper fileUploadTaskMapper;
+    private final FileThumbnailService fileThumbnailService;
 
     @Value("${app.minio.bucket:vibe-coding}")
     private String bucketName;
@@ -88,8 +88,8 @@ public class FileServiceImpl implements FileService {
 
             fileMapper.insert(fileInfo);
 
-            // 异步生成缩略图
-            generateThumbnail(fileInfo.getId());
+            // 异步方法放在独立 Bean 中调用，避免同类自调用导致 @Async 失效。
+            fileThumbnailService.generateThumbnail(fileInfo.getId());
 
             return fileInfo;
 
@@ -196,7 +196,7 @@ public class FileServiceImpl implements FileService {
             task.setStatus("COMPLETED");
             task.setFileId(fileInfo.getId());
             fileUploadTaskMapper.updateById(task);
-            generateThumbnail(fileInfo.getId());
+            fileThumbnailService.generateThumbnail(fileInfo.getId());
             return new FileUploadCompleteVO(uploadId, task.getStatus(), fileInfo);
         } catch (RuntimeException e) {
             task.setStatus("FAILED");
@@ -242,21 +242,9 @@ public class FileServiceImpl implements FileService {
     }
 
     @Override
-    @Async("taskExecutor")
     public void generateThumbnail(Long fileId) {
-        try{
-            FileInfo fileInfo = fileMapper.selectById(fileId);
-            if (fileInfo == null) {
-                return;
-            }
-            if (fileInfo.getContentType() != null && fileInfo.getContentType().startsWith("image/")) {
-                fileInfo.setThumbnailUrl(fileInfo.getUrl());
-                fileMapper.updateById(fileInfo);
-            }
-            log.info("生成缩略图完成，文件ID:{}", fileId);
-        }catch (Exception e){
-            log.error("生成缩略图失败，文件ID:{}", fileId, e);
-        }
+        // Controller 调用到这里后，再转给独立 Bean，保证 @Async 通过 Spring 代理生效。
+        fileThumbnailService.generateThumbnail(fileId);
     }
 
     private void ensureBucket() throws Exception {

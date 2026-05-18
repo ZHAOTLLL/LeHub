@@ -28,7 +28,7 @@ public class HotRankServiceImpl implements HotRankService {
     @Override
     public void syncWork(Long workId) {
         Work work = workMapper.selectById(workId);
-        if (work == null || !Integer.valueOf(0).equals(work.getDeleted()) || !Integer.valueOf(1).equals(work.getStatus())) {
+        if (!isVisible(work)) {
             removeWork(workId);
             return;
         }
@@ -52,7 +52,7 @@ public class HotRankServiceImpl implements HotRankService {
         for (Object idObj : ids) {
             Long workId = Long.parseLong(idObj.toString());
             Work work = workMapper.selectById(workId);
-            if (work == null || !Integer.valueOf(0).equals(work.getDeleted()) || !Integer.valueOf(1).equals(work.getStatus())) {
+            if (!isVisible(work)) {
                 removeWork(workId);
                 continue;
             }
@@ -88,5 +88,12 @@ public class HotRankServiceImpl implements HotRankService {
 
     private int safe(Integer value) {
         return value == null ? 0 : value;
+    }
+
+    private boolean isVisible(Work work) {
+        return work != null
+                && Integer.valueOf(0).equals(work.getDeleted())
+                && Integer.valueOf(1).equals(work.getStatus())
+                && (work.getTitle() == null || !work.getTitle().startsWith("压测作品"));
     }
 }

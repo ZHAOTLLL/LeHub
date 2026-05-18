@@ -84,7 +84,7 @@ rate:share:{workId}
 
 ## 限流策略
 
-当前使用 `RedisRateLimiter`：
+当前使用 `RedisRateLimiter`：分布式令牌桶限流器
 
 ```text
 INCR key

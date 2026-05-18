@@ -8,6 +8,7 @@ import com.example.mcpgateway.mapper.WorkMapper;
 import com.example.mcpgateway.mapper.WorkProjectMapper;
 import com.example.mcpgateway.mapper.UserMapper;
 import com.example.mcpgateway.repository.WorkRepository;
+import com.example.mcpgateway.service.HotRankService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -28,6 +29,7 @@ public class ElasticsearchSeedConfig implements ApplicationRunner {
     private final UserMapper userMapper;
     private final WorkMapper workMapper;
     private final WorkProjectMapper workProjectMapper;
+    private final HotRankService hotRankService;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -98,12 +100,34 @@ public class ElasticsearchSeedConfig implements ApplicationRunner {
         );
 
         try {
+            cleanupPerfWorks();
             workRepository.saveAll(seeds);
+            seeds.forEach(seed -> hotRankService.syncWork(seed.getId()));
         } catch (Exception e) {
             log.warn("ES作品种子写入失败，应用继续启动。请检查Elasticsearch健康状态或磁盘水位。", e);
         }
         upsertSeedProjects();
         log.info("{}ES作品种子数据:{}条，项目种子:3条", shouldRefresh ? "已写入" : "已刷新", seeds.size());
+    }
+
+    private void cleanupPerfWorks() {
+        List<Work> perfWorks = workMapper.selectList(new LambdaQueryWrapper<Work>()
+                .likeRight(Work::getTitle, "压测作品")
+                .eq(Work::getDeleted, 0));
+        if (perfWorks.isEmpty()) {
+            return;
+        }
+        for (Work work : perfWorks) {
+            work.setDeleted(1);
+            workMapper.updateById(work);
+            try {
+                workRepository.deleteById(work.getId());
+            } catch (Exception e) {
+                log.debug("压测作品ES删除失败，应用继续启动，workId={}", work.getId(), e);
+            }
+            hotRankService.removeWork(work.getId());
+        }
+        log.info("已隐藏压测作品{}条，首页恢复展示正常示例", perfWorks.size());
     }
 
     private Work work(Long id, String title, String content, String tags, String username,

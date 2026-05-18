@@ -4,6 +4,8 @@ local MODEL_ID = os.getenv("ARK_MODEL_ID") or os.getenv("ARK_DEFAULT_MODEL") or 
 local SUMMARY_MODEL_ID = os.getenv("LIAR_SUMMARY_MODEL") or MODEL_ID
 local SUMMARY_WINDOW = tonumber(os.getenv("LIAR_SUMMARY_WINDOW") or "24") or 24
 local POLICY_RETRY_LIMIT = tonumber(os.getenv("LIAR_POLICY_RETRY_LIMIT") or "1") or 1
+local SUMMARY_MAX_TOKENS = tonumber(os.getenv("LIAR_SUMMARY_MAX_TOKENS") or "220") or 220
+local POLICY_MAX_TOKENS = tonumber(os.getenv("LIAR_POLICY_MAX_TOKENS") or "96") or 96
 
 local llm_checked = false
 local llm_available = false
@@ -156,7 +158,8 @@ function M.build_policy_prompt(task, summary, retry_reason, last_output)
     tostring(summary or ""),
     "【你的手牌（仅此可见）】",
     table.concat(task.hand or {}, ","),
-    "只允许输出一行 JSON，不要输出解释、代码块或其它文字。",
+    "只允许输出一行 JSON，不要输出解释、代码块或其它文字。你的回复第一个字符必须是 {，最后一个字符必须是 }。",
+    "不要说“我选择”“建议”“可以”，不要输出 Markdown。",
     '出牌格式：{"action":"play","cards":["Q","K"]}',
     '质疑格式：{"action":"challenge"}',
     "cards 必须是 1 到 3 张，且只能使用你手牌中的 Q/K/A/J。",
@@ -198,6 +201,20 @@ end
 function M.parse_bot_action(text)
   local obj = extract_json_object(text)
   if not obj then
+    local compact = compact_text(text):lower()
+    if compact:find("challenge", 1, true) or compact:find("质疑", 1, true) or compact:find("开牌", 1, true) then
+      return "challenge", nil, nil
+    end
+    local cards = {}
+    for q in tostring(text or ""):gmatch("[QKAJqkaj]") do
+      cards[#cards + 1] = string.upper(q)
+      if #cards >= 3 then
+        break
+      end
+    end
+    if #cards >= 1 then
+      return "play", cards, nil
+    end
     return nil, nil, "missing_json_object"
   end
   local action = obj:match('"action"%s*:%s*"([^"]+)"')
@@ -225,8 +242,8 @@ function M.parse_bot_action(text)
   return "play", cards, nil
 end
 
-local function llm_call(model, prompt)
-  local out = tostring(gn_llm_chat(model, prompt) or "")
+local function llm_call(model, prompt, max_tokens)
+  local out = tostring(gn_llm_chat(model, prompt, tonumber(max_tokens) or 128) or "")
   if #compact_text(out) == 0 then
     return nil, "empty_response"
   end
@@ -237,7 +254,7 @@ local function llm_call(model, prompt)
 end
 
 function M.run_task(task)
-  local summary, summary_err = llm_call(SUMMARY_MODEL_ID, M.build_summarizer_prompt(task))
+  local summary, summary_err = llm_call(SUMMARY_MODEL_ID, M.build_summarizer_prompt(task), SUMMARY_MAX_TOKENS)
   if not summary then
     return false, {
       stage = "summary",
@@ -248,7 +265,7 @@ function M.run_task(task)
   local last_output = nil
   for attempt = 1, POLICY_RETRY_LIMIT + 1 do
     local prompt = M.build_policy_prompt(task, summary, retry_reason, last_output)
-    local out, policy_err = llm_call(MODEL_ID, prompt)
+    local out, policy_err = llm_call(MODEL_ID, prompt, POLICY_MAX_TOKENS)
     if not out then
       retry_reason = policy_err or "policy_failed"
       last_output = nil

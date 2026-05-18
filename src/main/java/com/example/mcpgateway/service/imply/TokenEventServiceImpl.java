@@ -250,8 +250,13 @@ public class TokenEventServiceImpl implements TokenEventService {
 
     private TokenOrder createProcessingOrder(TokenClaimMessage message) {
         RLock lock = redissonClient.getLock("lock:token-order-processing:" + message.getEventId() + ":" + message.getUserId());
+        boolean locked = false;
         try {
-            lock.lock(3, TimeUnit.SECONDS);
+            // 等待 3 秒获取锁，拿到后给 30 秒租约；避免 3 秒租约在慢 SQL 下提前释放。
+            locked = lock.tryLock(3, 30, TimeUnit.SECONDS);
+            if (!locked) {
+                throw new RuntimeException("订单创建中，请稍后查询");
+            }
             TokenOrder existing = tokenOrderMapper.selectOne(new LambdaQueryWrapper<TokenOrder>()
                     .eq(TokenOrder::getEventId, message.getEventId())
                     .eq(TokenOrder::getUserId, message.getUserId())
@@ -268,8 +273,11 @@ public class TokenEventServiceImpl implements TokenEventService {
             order.setStatus("PROCESSING");
             tokenOrderMapper.insert(order);
             return order;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("订单创建被中断，请重试");
         } finally {
-            if (lock.isHeldByCurrentThread()) {
+            if (locked && lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
         }

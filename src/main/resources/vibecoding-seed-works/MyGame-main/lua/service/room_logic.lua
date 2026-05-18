@@ -43,7 +43,7 @@ local room = nil
 local next_bot = 1
 local clear_bot_pending
 
-local BOT_LLM_TIMEOUT_SEC = tonumber(os.getenv("LIAR_AGENT_TIMEOUT_SEC") or "18") or 18
+local BOT_LLM_TIMEOUT_SEC = tonumber(os.getenv("LIAR_AGENT_TIMEOUT_SEC") or "75") or 75
 local BOT_FALLBACK_COOLDOWN_SEC = tonumber(os.getenv("LIAR_RANDOM_FALLBACK_COOLDOWN_SEC") or "2") or 2
 
 local RANKS = { "Q", "K", "A" }

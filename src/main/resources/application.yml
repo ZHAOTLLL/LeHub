@@ -46,6 +46,11 @@ app:
     enabled: ${APP_KAFKA_ENABLED:false}
   seed-projects:
     source-path: ${APP_SEED_PROJECTS_SOURCE_PATH:src/main/resources/vibecoding-seed-works}
+    build:
+      enabled: ${APP_SEED_PROJECTS_BUILD_ENABLED:true}
+      force: ${APP_SEED_PROJECTS_BUILD_FORCE:false}
+      log-path: ${APP_SEED_PROJECTS_BUILD_LOG_PATH:data/seed-build-logs}
+      timeout-seconds: ${APP_SEED_PROJECTS_BUILD_TIMEOUT_SECONDS:600}
   projects:
     storage-path: ${APP_PROJECTS_STORAGE_PATH:data/vibecoding-projects}
   project-runtime:

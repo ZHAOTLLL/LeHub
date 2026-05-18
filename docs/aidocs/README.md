@@ -28,6 +28,12 @@
 | [10-data-model-and-api-map.md](10-data-model-and-api-map.md) | 数据模型、接口地图、代码入口 |
 | [11-vibecoding-next-prompts.md](11-vibecoding-next-prompts.md) | 后续给 Vibe Coding 的开发提示词模板 |
 | [12-code-reading-guide.md](12-code-reading-guide.md) | 代码导读、关键成员、中间件调用、算法实现 |
+| [13-interview-work-publish-search.md](13-interview-work-publish-search.md) | 面试专题：作品发布与检索 |
+| [14-interview-publish-consistency.md](14-interview-publish-consistency.md) | 面试专题：发布一致性设计 |
+| [15-interview-token-seckill.md](15-interview-token-seckill.md) | 面试专题：Token 秒杀模块 |
+| [16-interview-file-project-upload.md](16-interview-file-project-upload.md) | 面试专题：文件与项目上传 |
+| [17-interview-runnable-work-preview.md](17-interview-runnable-work-preview.md) | 面试专题：可运行作品展示 |
+| [18-interview-vibecoding-seed-demos.md](18-interview-vibecoding-seed-demos.md) | 面试专题：VibeCoding 示例项目 |
 
 ## 推荐使用方式
 
@@ -35,7 +41,8 @@
 2. 如果涉及异步一致性、Kafka、ES、Redis，额外读 `09-async-consistency.md`。
 3. 如果涉及完整项目上传和体验入口，额外读 `05-project-upload-runtime.md`。
 4. 如果需要快速理解源码实现，额外读 `12-code-reading-guide.md`。
-5. 给 AI 下任务时，优先提供：
+5. 如果准备面试，优先读 `13` 到 `18` 六份面试专题文档。
+6. 给 AI 下任务时，优先提供：
    - 对应模块 md
    - `backend-api-list.md`
    - 相关 Controller / Service / Entity / Mapper

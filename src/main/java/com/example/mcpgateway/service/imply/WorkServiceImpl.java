@@ -18,15 +18,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
-import org.springframework.beans.factory.annotation.Value;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Map;
@@ -46,9 +45,8 @@ public class WorkServiceImpl implements WorkService {
     private final RedisTemplate<String, Object> redisTemplate;
     private final DomainEventPublisher domainEventPublisher;
     private final HotRankService hotRankService;
-
-    @Value("${app.kafka.enabled:false}")
-    private boolean kafkaEnabled;
+    private final WorkViewCountSyncService workViewCountSyncService;
+    private final TransactionTemplate transactionTemplate;
 
     private static final String WORK_CACHE_PREFIX = "work:info:";
     private static final String LIKE_SET_PREFIX = "work:like:";
@@ -56,49 +54,66 @@ public class WorkServiceImpl implements WorkService {
     private static final String TOPIC_WORK_PUBLISH = "work-publish-topic";
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Work publish(Long userId, WorkPublishDTO dto) {
         String lockKey = "lock:user:publish:" + userId;
         RLock lock = redissonClient.getLock(lockKey);
+        boolean locked = false;
 
         try {
-            lock.lock(3, TimeUnit.SECONDS);
+            // tryLock 的第一个参数是等待时间，第二个参数是租约时间，避免把租约误当成等待时间。
+            locked = lock.tryLock(3, 30, TimeUnit.SECONDS);
+            if (!locked) {
+                throw new RuntimeException("发布太频繁，请稍后重试");
+            }
 
-            Work work = new Work();
-            work.setUserId(userId);
-            work.setTitle(dto.getTitle());
-            work.setContent(dto.getContent());
-            work.setCoverUrl(dto.getCoverUrl());
-            work.setTags(dto.getTags());
-            work.setLikeCount(0);
-            work.setFavoriteCount(0);
-            work.setCommentCount(0);
-            work.setViewCount(0);
-            work.setShareCount(0);
-            work.setStatus(1); // 直接发布
+            Work work = transactionTemplate.execute(status -> {
+                User user = userMapper.selectById(userId);
+                if (user == null || Integer.valueOf(1).equals(user.getDeleted())) {
+                    throw new RuntimeException("用户不存在");
+                }
 
-            workMapper.insert(work);
-            enrichAuthor(work);
+                Work saved = new Work();
+                saved.setUserId(userId);
+                saved.setTitle(dto.getTitle());
+                saved.setContent(dto.getContent());
+                saved.setCoverUrl(dto.getCoverUrl());
+                saved.setTags(dto.getTags());
+                saved.setLikeCount(0);
+                saved.setFavoriteCount(0);
+                saved.setCommentCount(0);
+                saved.setViewCount(0);
+                saved.setShareCount(0);
+                saved.setStatus(1); // 示例项目默认直接发布。
 
-            // 更新用户作品数
-            User user = userMapper.selectById(userId);
-            user.setWorkCount(user.getWorkCount() + 1);
-            userMapper.updateById(user);
+                workMapper.insert(saved);
+                enrichAuthor(saved);
 
-            domainEventPublisher.saveOutbox(
-                    "WORK_PUBLISHED",
-                    "WORK",
-                    work.getId(),
-                    TOPIC_WORK_PUBLISH,
-                    "work-publish-" + work.getId(),
-                    Map.of("workId", work.getId(), "userId", userId)
-            );
+                // 作品数跟作品主表放在同一个事务里，保证主库数据一致。
+                user.setWorkCount(nullSafe(user.getWorkCount()) + 1);
+                userMapper.updateById(user);
+
+                // Outbox 先落 MySQL，Kafka 或补偿任务后续再投递消息。
+                domainEventPublisher.saveOutbox(
+                        "WORK_PUBLISHED",
+                        "WORK",
+                        saved.getId(),
+                        TOPIC_WORK_PUBLISH,
+                        "work-publish-" + saved.getId(),
+                        Map.of("workId", saved.getId(), "userId", userId)
+                );
+                return saved;
+            });
+
+            // TransactionTemplate 返回时事务已经提交，再同步 ES/Redis 热榜，避免索引读到未提交数据。
             syncPublishedWork(work.getId());
 
             return work;
 
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("发布被中断，请重试");
         } finally {
-            if (lock.isHeldByCurrentThread()) {
+            if (locked && lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
         }
@@ -162,7 +177,17 @@ public class WorkServiceImpl implements WorkService {
             List<WorkVO> hot = hotRankService.topWorks(userId, dto.getPage(), dto.getSize());
             return new PageImpl<>(hot, pageRequest, hot.size());
         } else {
-            workPage = workRepository.findByStatusAndDeleted(1, 0, pageRequest);
+            List<Work> dbWorks = workMapper.selectList(new LambdaQueryWrapper<Work>()
+                    .eq(Work::getStatus, 1)
+                    .eq(Work::getDeleted, 0)
+                    .notLikeRight(Work::getTitle, "压测作品")
+                    .orderByDesc(Work::getCreateTime)
+                    .last("LIMIT " + size + " OFFSET " + ((long) page * size)));
+            List<WorkVO> vos = dbWorks.stream()
+                    .filter(this::isVisible)
+                    .map(work -> toWorkVO(work, userId))
+                    .collect(Collectors.toList());
+            return new PageImpl<>(vos, pageRequest, vos.size());
         }
 
         List<WorkVO> vos = workPage.getContent().stream()
@@ -286,40 +311,8 @@ public class WorkServiceImpl implements WorkService {
         String viewKey = "work:view:" + workId;
         redisTemplate.opsForValue().increment(viewKey);
 
-        // 异步同步到数据库
-        syncViewCountToDbAsync(workId);
-    }
-
-    @Async("taskExecutor")
-    public void syncViewCountToDbAsync(Long workId) {
-        try {
-            String viewKey = "work:view:" + workId;
-            Object countObj = redisTemplate.opsForValue().get(viewKey);
-            if (countObj != null) {
-                Long count = Long.parseLong(countObj.toString());
-                if (count > 0) {
-                    Work work = workMapper.selectById(workId);
-                    if (work != null) {
-                        work.setViewCount(work.getViewCount() + count.intValue());
-                        workMapper.updateById(work);
-                        syncPublishedWork(workId);
-                        redisTemplate.delete(viewKey);
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.error("同步浏览量失败", e);
-        }
-    }
-
-    @Async("taskExecutor")
-    public void updateHotRankAsync(Work work) {
-        try {
-            log.info("异步更新热榜，作品ID:{}", work.getId());
-            hotRankService.syncWork(work.getId());
-        } catch (Exception e) {
-            log.error("更新热榜失败", e);
-        }
+        // 异步方法放在独立 Bean 中调用，避免同类自调用导致 @Async 失效。
+        workViewCountSyncService.syncViewCountToDbAsync(workId);
     }
 
     private Sort resolveSort(String sort) {
@@ -333,7 +326,12 @@ public class WorkServiceImpl implements WorkService {
     private boolean isVisible(Work work) {
         return work != null
                 && Integer.valueOf(1).equals(work.getStatus())
-                && Integer.valueOf(0).equals(work.getDeleted());
+                && Integer.valueOf(0).equals(work.getDeleted())
+                && !isPerfWork(work);
+    }
+
+    private boolean isPerfWork(Work work) {
+        return work != null && work.getTitle() != null && work.getTitle().startsWith("压测作品");
     }
 
     private void enrichAuthor(Work work) {
@@ -343,5 +341,9 @@ public class WorkServiceImpl implements WorkService {
             work.setNickname(user.getNickname());
             work.setAvatar(user.getAvatar());
         }
+    }
+
+    private int nullSafe(Integer value) {
+        return value == null ? 0 : value;
     }
 }

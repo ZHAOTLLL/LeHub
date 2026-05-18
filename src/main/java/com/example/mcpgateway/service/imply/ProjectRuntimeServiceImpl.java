@@ -302,7 +302,7 @@ public class ProjectRuntimeServiceImpl implements ProjectRuntimeService, Applica
             return new SeedRuntimeSpec(18003, publicUrl(18003), 60,
                     List.of(
                             new ProcessCommand("MyGameKvDev", ".env.local",
-                                    List.of("./bin/raftCoreRun", "-n", "3", "-f", "test.conf"), 20),
+                                    List.of("./bin/raftCoreRun", "-n", "5", "-f", "test.conf"), 20),
                             new ProcessCommand("MyGameKvDev", ".env.local",
                                     List.of("./bin/archive_http_bridge", "-c", "test.conf", "-p", "18003"), 0)
                     ));
@@ -349,9 +349,30 @@ public class ProjectRuntimeServiceImpl implements ProjectRuntimeService, Applica
             return false;
         }
         if ("lestok".equals(project.getProjectKey())) {
-            return isPortOpen(18001) && isPortOpen(spec.port());
+            return isPortOpen(18001)
+                    && httpOk("http://127.0.0.1:18001/api/v1/system/status")
+                    && isPortOpen(spec.port());
+        }
+        if ("groundnet".equals(project.getProjectKey())) {
+            return isPortOpen(spec.port()) && httpOk("http://127.0.0.1:" + spec.port() + "/");
+        }
+        if ("raft-battlefield-ledger".equals(project.getProjectKey())) {
+            return isPortOpen(spec.port()) && httpOk("http://127.0.0.1:" + spec.port() + "/api/nodes");
         }
         return isPortOpen(spec.port());
+    }
+
+    private boolean httpOk(String url) {
+        try {
+            HttpURLConnection connection = (HttpURLConnection) URI.create(url).toURL().openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(500);
+            connection.setReadTimeout(1000);
+            int code = connection.getResponseCode();
+            return code >= 200 && code < 400;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void triggerRaftWorldInit(String baseUrl, RuntimeHandle handle) {

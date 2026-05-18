@@ -362,7 +362,7 @@ static std::string run_command_capture(const std::string& cmd) {
   return out;
 }
 
-static std::string llm_chat_impl(const std::string& model, const std::string& prompt) {
+static std::string llm_chat_impl(const std::string& model, const std::string& prompt, int max_tokens) {
   std::lock_guard<std::mutex> guard(g_llm_mtx);
 #ifdef _WIN32
   const char* k1 = std::getenv("ARK_API_KEY");
@@ -376,7 +376,7 @@ static std::string llm_chat_impl(const std::string& model, const std::string& pr
       {"model", model},
       {"messages", nlohmann::json::array({{{"role", "user"}, {"content", prompt}}})},
       {"temperature", 0.2},
-      {"max_tokens", 64},
+      {"max_tokens", max_tokens},
   };
   std::string payload = body.dump();
 
@@ -475,7 +475,7 @@ static std::string llm_chat_impl(const std::string& model, const std::string& pr
       {"model", model},
       {"prompt", prompt},
       {"temperature", 0.2},
-      {"max_tokens", 128},
+      {"max_tokens", max_tokens},
   };
 
   char tmp_name[] = "/tmp/groundnet_llm_XXXXXX";
@@ -527,9 +527,18 @@ static int l_gn_llm_chat(lua_State* L) {
   const char* model = luaL_checkstring(L, 1);
   size_t plen = 0;
   const char* prompt = luaL_checklstring(L, 2, &plen);
+  int max_tokens = 128;
+  if (lua_gettop(L) >= 3 && lua_isnumber(L, 3)) {
+    max_tokens = static_cast<int>(lua_tointeger(L, 3));
+    if (max_tokens < 64) {
+      max_tokens = 64;
+    } else if (max_tokens > 1024) {
+      max_tokens = 1024;
+    }
+  }
   std::string out;
   try {
-    out = llm_chat_impl(model ? model : "", std::string(prompt, plen));
+    out = llm_chat_impl(model ? model : "", std::string(prompt, plen), max_tokens);
   } catch (const std::exception& e) {
     out = std::string("__ERR__:llm_exception:") + e.what();
   } catch (...) {
