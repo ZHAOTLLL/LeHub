@@ -41,6 +41,11 @@ spring:
   elasticsearch:
     uris: ${SPRING_ELASTICSEARCH_URIS:http://localhost:9200}
 
+  servlet:
+    multipart:
+      max-file-size: ${SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE:220MB}
+      max-request-size: ${SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE:230MB}
+
 app:
   kafka:
     enabled: ${APP_KAFKA_ENABLED:false}
@@ -53,6 +58,14 @@ app:
       timeout-seconds: ${APP_SEED_PROJECTS_BUILD_TIMEOUT_SECONDS:600}
   projects:
     storage-path: ${APP_PROJECTS_STORAGE_PATH:data/vibecoding-projects}
+  llm:
+    ark:
+      api-key: ${ARK_API_KEY:${VOLCENGINE_API_KEY:}}
+      model: ${ARK_MODEL_ID:${ARK_DEFAULT_MODEL:${ARK_MODEL:}}}
+      endpoint: ${ARK_ENDPOINT:https://ark.cn-beijing.volces.com/api/v3/responses}
+      timeout-seconds: ${ARK_HTTP_TIMEOUT_SEC:60}
+      max-output-tokens: ${ARK_MAX_OUTPUT_TOKENS:1200}
+      seed-env-path: ${APP_ARK_SEED_ENV_PATH:${app.seed-projects.source-path}/MyGame-main/.env.local}
   project-runtime:
     auto-start-seeds: ${APP_PROJECT_RUNTIME_AUTO_START_SEEDS:true}
     log-path: ${APP_PROJECT_RUNTIME_LOG_PATH:data/project-runtime-logs}

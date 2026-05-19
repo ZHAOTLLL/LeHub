@@ -2,6 +2,7 @@ package com.example.mcpgateway.service.imply;
 
 import cn.hutool.core.bean.BeanUtil;
 import com.example.mcpgateway.common.event.DomainEventPublisher;
+import com.example.mcpgateway.common.model.WorkStatus;
 import com.example.mcpgateway.dto.WorkPublishDTO;
 import com.example.mcpgateway.dto.WorkQueryDTO;
 import com.example.mcpgateway.dto.WorkVO;
@@ -47,6 +48,7 @@ public class WorkServiceImpl implements WorkService {
     private final HotRankService hotRankService;
     private final WorkViewCountSyncService workViewCountSyncService;
     private final TransactionTemplate transactionTemplate;
+    private final WorkInteractionCounterSyncService counterSyncService;
 
     private static final String WORK_CACHE_PREFIX = "work:info:";
     private static final String LIKE_SET_PREFIX = "work:like:";
@@ -83,7 +85,7 @@ public class WorkServiceImpl implements WorkService {
                 saved.setCommentCount(0);
                 saved.setViewCount(0);
                 saved.setShareCount(0);
-                saved.setStatus(1); // 示例项目默认直接发布。
+                saved.setStatus(WorkStatus.PUBLISHED.code()); // 示例项目默认直接发布。
 
                 workMapper.insert(saved);
                 enrichAuthor(saved);
@@ -126,7 +128,11 @@ public class WorkServiceImpl implements WorkService {
             return;
         }
         enrichAuthor(work);
-        workRepository.save(work);
+        try {
+            workRepository.save(work);
+        } catch (Exception e) {
+            log.warn("作品同步 ES 失败，workId={}，MySQL 已保存", workId, e);
+        }
         hotRankService.syncWork(workId);
     }
 
@@ -140,7 +146,7 @@ public class WorkServiceImpl implements WorkService {
         if (cacheWork != null) {
             work = cacheWork;
         } else {
-            work = workRepository.findById(workId).orElse(null);
+            work = workMapper.selectById(workId);
             if (work != null && isVisible(work)) {
                 redisTemplate.opsForValue().set(cacheKey, work, 1, TimeUnit.HOURS);
             }
@@ -168,11 +174,11 @@ public class WorkServiceImpl implements WorkService {
         Page<Work> workPage;
 
         if (dto.getKeyword() != null && !dto.getKeyword().isBlank()) {
-            workPage = workRepository.searchByKeyword(dto.getKeyword().trim(), pageRequest);
+            workPage = searchWithFallback(dto, pageRequest);
         } else if (dto.getTag() != null && !dto.getTag().isBlank()) {
-            workPage = workRepository.searchByTag(dto.getTag().trim(), pageRequest);
+            workPage = searchWithFallback(dto, pageRequest);
         } else if (dto.getUserId() != null) {
-            workPage = workRepository.findByUserIdAndStatusAndDeleted(dto.getUserId(), 1, 0, pageRequest);
+            workPage = new PageImpl<>(queryMysqlWorks(dto, page, size), pageRequest, size);
         } else if ("hot".equals(dto.getSort())) {
             List<WorkVO> hot = hotRankService.topWorks(userId, dto.getPage(), dto.getSize());
             return new PageImpl<>(hot, pageRequest, hot.size());
@@ -241,7 +247,7 @@ public class WorkServiceImpl implements WorkService {
 
     @Override
     public Work updateWork(Long userId, Long workId, WorkPublishDTO dto) {
-        Work work = workRepository.findById(workId).orElse(null);
+        Work work = workMapper.selectById(workId);
         if (work == null || !isVisible(work)) {
             throw new RuntimeException("作品不存在");
         }
@@ -265,18 +271,18 @@ public class WorkServiceImpl implements WorkService {
             workMapper.updateById(dbWork);
         }
 
-        // 更新ES
+        // 更新ES，失败不影响主库写入。
         syncPublishedWork(workId);
 
         // 清除缓存
-        redisTemplate.delete(WORK_CACHE_PREFIX + workId);
+        counterSyncService.delayedEvictWorkCacheAsync(workId);
 
         return work;
     }
 
     @Override
     public void deleteWork(Long userId, Long workId) {
-        Work work = workRepository.findById(workId).orElse(null);
+        Work work = workMapper.selectById(workId);
         if (work == null || !isVisible(work)) {
             throw new RuntimeException("作品不存在");
         }
@@ -284,19 +290,21 @@ public class WorkServiceImpl implements WorkService {
             throw new RuntimeException("没有权限删除");
         }
 
-        work.setDeleted(1);
-        Work dbWork = workMapper.selectById(workId);
-        if (dbWork != null && dbWork.getDeleted() == 0) {
-            dbWork.setDeleted(1);
-            workMapper.updateById(dbWork);
+        if (workMapper.softDeleteById(workId) <= 0) {
+            return;
         }
+        work.setDeleted(1);
 
-        // 删除ES
-        workRepository.deleteById(workId);
+        // ES 是搜索索引，删除失败不能阻塞 MySQL 软删。
+        try {
+            workRepository.deleteById(workId);
+        } catch (Exception e) {
+            log.warn("删除作品 ES 文档失败，workId={}，MySQL 已软删", workId, e);
+        }
         hotRankService.removeWork(workId);
 
         // 清除缓存
-        redisTemplate.delete(WORK_CACHE_PREFIX + workId);
+        counterSyncService.delayedEvictWorkCacheAsync(workId);
 
         // 更新用户作品数
         User user = userMapper.selectById(userId);
@@ -321,6 +329,45 @@ public class WorkServiceImpl implements WorkService {
                     .and(Sort.by(Sort.Direction.DESC, "viewCount"));
         }
         return Sort.by(Sort.Direction.DESC, "createTime");
+    }
+
+    private Page<Work> searchWithFallback(WorkQueryDTO dto, PageRequest pageRequest) {
+        try {
+            if (dto.getKeyword() != null && !dto.getKeyword().isBlank()) {
+                return workRepository.searchByKeyword(dto.getKeyword().trim(), pageRequest);
+            }
+            return workRepository.searchByTag(dto.getTag().trim(), pageRequest);
+        } catch (Exception e) {
+            log.warn("ES 搜索不可用，回退 MySQL 查询", e);
+            int page = Math.max(dto.getPage() - 1, 0);
+            int size = Math.max(dto.getSize(), 1);
+            List<Work> works = queryMysqlWorks(dto, page, size);
+            return new PageImpl<>(works, pageRequest, works.size());
+        }
+    }
+
+    private List<Work> queryMysqlWorks(WorkQueryDTO dto, int page, int size) {
+        LambdaQueryWrapper<Work> wrapper = new LambdaQueryWrapper<Work>()
+                .eq(Work::getStatus, WorkStatus.PUBLISHED.code())
+                .eq(Work::getDeleted, 0)
+                .notLikeRight(Work::getTitle, "压测作品")
+                .orderByDesc(Work::getCreateTime)
+                .last("LIMIT " + size + " OFFSET " + ((long) page * size));
+        if (dto.getUserId() != null) {
+            wrapper.eq(Work::getUserId, dto.getUserId());
+        }
+        if (dto.getKeyword() != null && !dto.getKeyword().isBlank()) {
+            String keyword = dto.getKeyword().trim();
+            wrapper.and(w -> w.like(Work::getTitle, keyword)
+                    .or()
+                    .like(Work::getContent, keyword)
+                    .or()
+                    .like(Work::getTags, keyword));
+        }
+        if (dto.getTag() != null && !dto.getTag().isBlank()) {
+            wrapper.like(Work::getTags, dto.getTag().trim());
+        }
+        return workMapper.selectList(wrapper);
     }
 
     private boolean isVisible(Work work) {

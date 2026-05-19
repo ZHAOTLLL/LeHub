@@ -16,6 +16,7 @@ public class WorkVO {
     private Integer favoriteCount;
     private Integer commentCount;
     private Integer viewCount;
+    private Integer status;
     private Boolean isLiked;
     private Boolean isFavorited;
     private String avatar;

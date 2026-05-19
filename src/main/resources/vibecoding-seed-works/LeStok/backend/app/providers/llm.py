@@ -296,6 +296,8 @@ class UnavailableLLMProvider:
 def build_llm_provider() -> LLMProvider:
     settings = get_settings()
     provider = settings.llm_provider.lower()
+    if provider == "demo" and settings.ark_api_key:
+        provider = "ark"
     if provider == "ark":
         if settings.ark_api_key:
             return ArkLLMProvider(api_key=settings.ark_api_key, model=settings.ark_model)

@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,8 +30,11 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4o-mini"
     openai_api_key: str | None = None
     openai_base_url: str | None = None
-    ark_api_key: str | None = None
-    ark_model: str = "doubao-seed-2-0-pro-260215"
+    ark_api_key: str | None = Field(default=None, validation_alias=AliasChoices("ARK_API_KEY", "VOLCENGINE_API_KEY"))
+    ark_model: str = Field(
+        default="doubao-seed-2-0-pro-260215",
+        validation_alias=AliasChoices("ARK_MODEL", "ARK_MODEL_ID", "ARK_DEFAULT_MODEL"),
+    )
 
     embedding_provider: str = "demo"
     vector_store_provider: str = "filesystem"

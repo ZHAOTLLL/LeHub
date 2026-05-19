@@ -12,4 +12,5 @@ public class ProjectUploadVO {
     private String previewUrl;
     private String openUrl;
     private String status;
+    private String reviewStatus;
 }

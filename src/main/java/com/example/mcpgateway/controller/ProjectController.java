@@ -1,7 +1,9 @@
 package com.example.mcpgateway.controller;
 
 import com.example.mcpgateway.common.result.R;
+import com.example.mcpgateway.dto.CodeSearchResultVO;
 import com.example.mcpgateway.dto.ProjectUploadVO;
+import com.example.mcpgateway.service.CodeReviewIndexService;
 import com.example.mcpgateway.service.ProjectService;
 import com.example.mcpgateway.service.ProjectRuntimeService;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/projects")
 @RequiredArgsConstructor
@@ -22,8 +26,9 @@ public class ProjectController {
 
     private final ProjectService projectService;
     private final ProjectRuntimeService projectRuntimeService;
+    private final CodeReviewIndexService codeReviewIndexService;
 
-    @PostMapping("/upload")
+    @PostMapping({"/upload", "/zip/upload"})
     public R<ProjectUploadVO> upload(@RequestAttribute(value = "userId", required = false) Long jwtUserId,
                                      @RequestHeader(value = "userId", required = false) Long headerUserId,
                                      @RequestParam("title") String title,
@@ -52,5 +57,12 @@ public class ProjectController {
     @GetMapping("/{workId}/runtime/url")
     public R<java.util.Map<String, Object>> runtimeUrl(@PathVariable Long workId) {
         return R.success(projectRuntimeService.runtimeUrl(workId));
+    }
+
+    @GetMapping("/{workId}/code-search")
+    public R<List<CodeSearchResultVO>> codeSearch(@PathVariable Long workId,
+                                                  @RequestParam(value = "q", required = false) String query,
+                                                  @RequestParam(value = "size", defaultValue = "8") int size) {
+        return R.success(codeReviewIndexService.search(workId, query, size));
     }
 }

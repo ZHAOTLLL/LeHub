@@ -6,6 +6,8 @@ import com.example.mcpgateway.dto.WorkPublishDTO;
 import com.example.mcpgateway.entity.Work;
 import com.example.mcpgateway.entity.WorkProject;
 import com.example.mcpgateway.mapper.WorkProjectMapper;
+import com.example.mcpgateway.service.CodeReviewAgentService;
+import com.example.mcpgateway.service.CodeReviewIndexService;
 import com.example.mcpgateway.service.ProjectService;
 import com.example.mcpgateway.service.WorkService;
 import lombok.RequiredArgsConstructor;
@@ -45,6 +47,9 @@ public class ProjectServiceImpl implements ProjectService {
 
     private final WorkService workService;
     private final WorkProjectMapper workProjectMapper;
+    private final CodeReviewIndexService codeReviewIndexService;
+    private final CodeReviewAgentService codeReviewAgentService;
+    private final ProjectApiConfigService projectApiConfigService;
 
     @Value("${app.projects.storage-path:data/vibecoding-projects}")
     private String storagePath;
@@ -72,8 +77,11 @@ public class ProjectServiceImpl implements ProjectService {
             unzip(file, projectRoot);
             Path appRoot = resolveAppRoot(projectRoot);
             String entryPath = findEntryPath(appRoot);
-            normalizeHtmlEntry(appRoot.resolve(entryPath));
+            if (entryPath != null) {
+                normalizeHtmlEntry(appRoot.resolve(entryPath));
+            }
             String runtimeType = detectRuntimeType(appRoot);
+            projectApiConfigService.writeProjectApiConfig(appRoot);
 
             WorkPublishDTO dto = new WorkPublishDTO();
             dto.setTitle(title);
@@ -82,8 +90,12 @@ public class ProjectServiceImpl implements ProjectService {
             dto.setCoverUrl(defaultCoverUrl(runtimeType));
             Work work = workService.publish(userId, dto);
 
-            String projectRelativeEntry = projectRoot.relativize(appRoot.resolve(entryPath)).toString().replace('\\', '/');
-            String previewUrl = "/api/project-assets/" + projectKey + "/" + projectRelativeEntry;
+            String projectRelativeEntry = entryPath == null
+                    ? "SOURCE_ONLY"
+                    : projectRoot.relativize(appRoot.resolve(entryPath)).toString().replace('\\', '/');
+            String previewUrl = entryPath == null
+                    ? "/api/previews/work-preview.html?id=" + work.getId()
+                    : "/api/project-assets/" + projectKey + "/" + projectRelativeEntry;
             WorkProject project = new WorkProject();
             project.setWorkId(work.getId());
             project.setProjectKey(projectKey);
@@ -94,11 +106,14 @@ public class ProjectServiceImpl implements ProjectService {
             project.setEntryPath(projectRelativeEntry);
             project.setPreviewUrl(previewUrl);
             project.setOpenUrl(previewUrl);
-            project.setStatus("READY");
+            project.setStatus(entryPath == null ? "NEEDS_BUILD" : "READY");
             fillRuntimeHints(appRoot, project);
             workProjectMapper.insert(project);
+            // 上传完成后立即创建审查任务；ES 索引只是增强召回，不能阻断 Agent 审查。
+            codeReviewAgentService.reviewProject(project);
+            codeReviewIndexService.indexProject(project);
 
-            return new ProjectUploadVO(work.getId(), projectKey, runtimeType, previewUrl, previewUrl, project.getStatus());
+            return new ProjectUploadVO(work.getId(), projectKey, runtimeType, previewUrl, previewUrl, project.getStatus(), "RUNNING");
         } catch (Exception e) {
             log.error("上传项目包失败", e);
             throw new RuntimeException("上传项目包失败：" + e.getMessage(), e);
@@ -141,7 +156,7 @@ public class ProjectServiceImpl implements ProjectService {
         }
         try (var children = Files.list(projectRoot)) {
             List<Path> directories = children.filter(Files::isDirectory).toList();
-            if (directories.size() == 1 && hasKnownEntry(directories.get(0))) {
+            if (directories.size() == 1 && (hasKnownEntry(directories.get(0)) || !hasProjectMarkers(projectRoot))) {
                 return directories.get(0);
             }
         } catch (IOException e) {
@@ -160,7 +175,14 @@ public class ProjectServiceImpl implements ProjectService {
                 return candidate;
             }
         }
-        throw new RuntimeException("没有找到可预览入口，请提供 dist/index.html、frontend/index.html 或 web/index.html");
+        return null;
+    }
+
+    private boolean hasProjectMarkers(Path projectRoot) {
+        return List.of("package.json", "pom.xml", "build.gradle", "settings.gradle", "CMakeLists.txt",
+                        "requirements.txt", "pyproject.toml", "go.mod", "Cargo.toml", "README.md")
+                .stream()
+                .anyMatch(marker -> Files.exists(projectRoot.resolve(marker)));
     }
 
     private void normalizeHtmlEntry(Path entryPath) throws IOException {

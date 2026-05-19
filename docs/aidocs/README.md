@@ -34,6 +34,8 @@
 | [16-interview-file-project-upload.md](16-interview-file-project-upload.md) | 面试专题：文件与项目上传 |
 | [17-interview-runnable-work-preview.md](17-interview-runnable-work-preview.md) | 面试专题：可运行作品展示 |
 | [18-interview-vibecoding-seed-demos.md](18-interview-vibecoding-seed-demos.md) | 面试专题：VibeCoding 示例项目 |
+| [19-interview-project-difficulty-authenticity.md](19-interview-project-difficulty-authenticity.md) | 面试专题：项目难点与真实性准备 |
+| [20-interview-code-review-agent.md](20-interview-code-review-agent.md) | 面试专题：代码审查 Agent 与 ES+BM25 检索 |
 
 ## 推荐使用方式
 

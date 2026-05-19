@@ -2,6 +2,7 @@ package com.example.mcpgateway.common.config;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.example.mcpgateway.service.imply.ProjectApiConfigService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -38,6 +39,8 @@ public class SeedProjectBuildRunner implements ApplicationRunner {
     @Value("${app.seed-projects.build.timeout-seconds:600}")
     private long timeoutSeconds;
 
+    private final ProjectApiConfigService projectApiConfigService;
+
     @Override
     public void run(ApplicationArguments args) {
         if (!buildEnabled) {
@@ -51,6 +54,7 @@ public class SeedProjectBuildRunner implements ApplicationRunner {
         }
 
         try {
+            projectApiConfigService.ensureLeStokConfig(root);
             Files.createDirectories(Path.of(buildLogPath));
             buildIfNeeded(seed("lestok-frontend", root.resolve("LeStok/frontend"),
                     List.of("npm", "install"),

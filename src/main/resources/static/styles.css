@@ -883,6 +883,53 @@ kbd {
   box-shadow: none;
 }
 
+.code-review-box {
+  display: grid;
+  gap: 10px;
+}
+
+.review-status {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.review-status.completed {
+  color: #1f7a58;
+  background: rgba(47, 160, 116, 0.12);
+}
+
+.review-status.running,
+.review-status.loading,
+.review-status.indexing {
+  color: #8a5a00;
+  background: rgba(237, 178, 53, 0.16);
+}
+
+.review-status.failed,
+.review-status.fallback {
+  color: #9b2f2f;
+  background: rgba(210, 74, 74, 0.12);
+}
+
+.review-report {
+  max-height: 360px;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .comment-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

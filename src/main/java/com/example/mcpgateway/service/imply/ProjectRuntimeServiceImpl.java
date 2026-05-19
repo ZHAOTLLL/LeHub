@@ -100,9 +100,13 @@ public class ProjectRuntimeServiceImpl implements ProjectRuntimeService, Applica
 
         RuntimeHandle existing = handles.get(project.getProjectKey());
         if (existing != null && existing.isAlive()) {
-            existing.status = STATUS_RUNNING;
-            existing.lastAccessTime = LocalDateTime.now();
-            return existing.toMap();
+            if (portsReady(project, spec)) {
+                existing.status = STATUS_RUNNING;
+                existing.lastAccessTime = LocalDateTime.now();
+                return existing.toMap();
+            }
+            stopProcesses(existing);
+            handles.remove(project.getProjectKey());
         }
 
         RuntimeHandle handle = RuntimeHandle.starting(project, spec);
@@ -157,6 +161,23 @@ public class ProjectRuntimeServiceImpl implements ProjectRuntimeService, Applica
         handle.status = STATUS_STOPPED;
         handle.message = "已停止";
         return handle.toMap();
+    }
+
+    private void stopProcesses(RuntimeHandle handle) {
+        handle.processes.forEach(process -> {
+            if (!process.isAlive()) {
+                return;
+            }
+            process.destroy();
+            try {
+                if (!process.waitFor(3, TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                process.destroyForcibly();
+            }
+        });
     }
 
     @Override
@@ -351,6 +372,7 @@ public class ProjectRuntimeServiceImpl implements ProjectRuntimeService, Applica
         if ("lestok".equals(project.getProjectKey())) {
             return isPortOpen(18001)
                     && httpOk("http://127.0.0.1:18001/api/v1/system/status")
+                    && (!lestokShouldUseArk() || httpContains("http://127.0.0.1:18001/api/v1/system/status", "\"llm_provider\":\"ark\""))
                     && isPortOpen(spec.port());
         }
         if ("groundnet".equals(project.getProjectKey())) {
@@ -373,6 +395,32 @@ public class ProjectRuntimeServiceImpl implements ProjectRuntimeService, Applica
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private boolean httpContains(String url, String expected) {
+        try {
+            HttpURLConnection connection = (HttpURLConnection) URI.create(url).toURL().openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(500);
+            connection.setReadTimeout(1000);
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 400) {
+                return false;
+            }
+            try (BufferedReader reader = new BufferedReader(new java.io.InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                String body = reader.lines().reduce("", String::concat);
+                return body.contains(expected);
+            }
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean lestokShouldUseArk() {
+        Path envPath = Path.of(seedProjectsPath).resolve("LeStok/backend/.env").toAbsolutePath().normalize();
+        Map<String, String> env = loadEnvFile(envPath);
+        String apiKey = Optional.ofNullable(env.get("ARK_API_KEY")).orElse(env.get("VOLCENGINE_API_KEY"));
+        return apiKey != null && !apiKey.isBlank();
     }
 
     private void triggerRaftWorldInit(String baseUrl, RuntimeHandle handle) {

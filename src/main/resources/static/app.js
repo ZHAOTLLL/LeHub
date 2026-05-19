@@ -220,6 +220,38 @@ async function loadAiAssistForPublish(title = "", content = "") {
   }
 }
 
+async function loadCodeReview(workId, { renderModal = false } = {}) {
+  if (!workId) return null;
+  try {
+    const review = await apiRequest(`/agents/tasks/code-review/${workId}`);
+    state.codeReviews[workId] = review;
+    if (renderModal) renderCodeReviewPanel(workId);
+    return review;
+  } catch (error) {
+    console.warn(error);
+    const review = {
+      workId,
+      status: "FAILED",
+      result: error.message || "代码审查状态读取失败",
+    };
+    state.codeReviews[workId] = review;
+    if (renderModal) renderCodeReviewPanel(workId);
+    return review;
+  }
+}
+
+function startCodeReviewPolling(workId) {
+  window.clearInterval(startCodeReviewPolling.timer);
+  let attempts = 0;
+  startCodeReviewPolling.timer = window.setInterval(async () => {
+    attempts += 1;
+    const review = await loadCodeReview(workId, { renderModal: true });
+    if (!review || ["COMPLETED", "FAILED", "FALLBACK"].includes(review.status) || attempts >= 60) {
+      window.clearInterval(startCodeReviewPolling.timer);
+    }
+  }, 2500);
+}
+
 async function loadSavedUser() {
   const token = localStorage.getItem("vibeToken");
   const id = localStorage.getItem("vibeUserId");
@@ -257,6 +289,7 @@ const state = {
   tokenOrder: null,
   userTokens: null,
   admin: null,
+  codeReviews: {},
   ai: {
     tags: [],
     summary: "",
@@ -762,13 +795,15 @@ function renderFileProbe() {
 async function openWork(id) {
   let work = works.find((item) => item.id === Number(id));
   if (!work) return;
+  let review = state.codeReviews[Number(id)] || null;
   try {
     work = mapWork(await apiRequest(`/works/${id}`, {
       headers: currentUser.id ? { userId: String(currentUser.id) } : {},
     }));
-    const [previewInfo, comments] = await Promise.allSettled([
+    const [previewInfo, comments, codeReview] = await Promise.allSettled([
       apiRequest(`/works/${id}/preview`),
       apiRequest(`/works/${id}/comments`),
+      loadCodeReview(Number(id)),
     ]);
     if (previewInfo.status === "fulfilled" && previewInfo.value?.previewUrl) {
       work.previewUrl = previewInfo.value.previewUrl;
@@ -777,6 +812,9 @@ async function openWork(id) {
     }
     if (comments.status === "fulfilled") {
       work.comments = comments.value.map(mapComment);
+    }
+    if (codeReview.status === "fulfilled") {
+      review = codeReview.value;
     }
     const index = works.findIndex((item) => item.id === work.id);
     if (index >= 0) works[index] = { ...works[index], ...work };
@@ -800,8 +838,10 @@ async function openWork(id) {
         <div class="modal-actions">
           ${work.openUrl || work.previewUrl ? `<a class="primary-btn" href="${work.openUrl || work.previewUrl}" target="_blank" rel="noreferrer">${icon("external-link")}新窗口打开</a>` : ""}
           <button class="ghost-btn" type="button" data-share="${work.id}">${icon("share-2")}分享</button>
+          ${work.openUrl || work.previewUrl ? `<button class="ghost-btn" type="button" data-refresh-code-review="${work.id}">${icon("bot")}查看审查</button>` : ""}
           <button class="ghost-btn" type="button" data-author="${work.author}" data-author-id="${work.userId || ""}">${icon("user-round")}作者主页</button>
         </div>
+        ${renderCodeReviewBox(work.id, review)}
         ${renderWorkManagePanel(work)}
         <div class="card-actions">
           <button class="reaction ${state.liked.has(work.id) ? "active" : ""}" type="button" data-like="${work.id}">${icon("heart")} ${work.likes}</button>
@@ -820,6 +860,41 @@ async function openWork(id) {
   `;
   workModal.showModal();
   bindRouteForms();
+  lucide.createIcons();
+  if (review && ["INDEXING", "RUNNING", "NOT_FOUND"].includes(review.status)) {
+    startCodeReviewPolling(work.id);
+  }
+}
+
+function renderCodeReviewBox(workId, review = null) {
+  const data = review || state.codeReviews[workId] || { status: "LOADING" };
+  const status = data.status || "UNKNOWN";
+  const statusText = {
+    LOADING: "正在读取审查状态",
+    INDEXING: "正在建立代码索引",
+    NOT_FOUND: "等待 Agent 创建任务",
+    RUNNING: "Agent 正在审查",
+    COMPLETED: "审查完成",
+    FALLBACK: "模型不可用，已生成本地兜底报告",
+    FAILED: "审查失败",
+  }[status] || status;
+  return `
+    <section class="comment-box code-review-box" data-code-review-box="${workId}">
+      <div class="panel-title">
+        <h3>代码审查 Agent</h3>
+        <span class="review-status ${status.toLowerCase()}">${statusText}</span>
+      </div>
+      ${data.model ? `<p class="muted">模型：${escapeHtml(String(data.model))}</p>` : ""}
+      ${data.projectKey ? `<p class="muted">项目：${escapeHtml(String(data.projectKey))}</p>` : ""}
+      ${data.result ? `<pre class="review-report">${escapeHtml(String(data.result))}</pre>` : `<p class="muted">上传项目后会自动建立 ES+BM25 索引，并调用大模型生成构建、入口和安全审查报告。</p>`}
+    </section>
+  `;
+}
+
+function renderCodeReviewPanel(workId) {
+  const target = document.querySelector(`[data-code-review-box="${workId}"]`);
+  if (!target) return;
+  target.outerHTML = renderCodeReviewBox(workId, state.codeReviews[workId]);
   lucide.createIcons();
 }
 
@@ -969,14 +1044,21 @@ function bindRouteForms() {
         projectForm.append("summary", form.get("summary"));
         projectForm.append("tags", form.get("tags") || "可运行项目,Vibe Coding");
         projectForm.append("file", projectFile);
-        await apiRequest("/projects/upload", {
+        const uploadResult = await apiRequest("/projects/upload", {
           method: "POST",
           headers: { userId: String(currentUser.id) },
           body: projectForm,
         });
         state.route = "feed";
-        showToast("项目已上传，体验入口已生成");
+        state.codeReviews[uploadResult.workId] = {
+          workId: uploadResult.workId,
+          projectKey: uploadResult.projectKey,
+          status: uploadResult.reviewStatus || "INDEXING",
+        };
+        showToast(uploadResult.status === "NEEDS_BUILD" ? "源码项目已上传，Agent 正在审查代码" : "项目已上传，Agent 正在审查代码");
         await loadWorks();
+        await openWork(uploadResult.workId);
+        startCodeReviewPolling(uploadResult.workId);
         return;
       }
 
@@ -989,7 +1071,7 @@ function bindRouteForms() {
           method: "POST",
           body: uploadForm,
         });
-        coverUrl = fileInfo.url;
+        coverUrl = fileInfo.thumbnailUrl || fileInfo.url;
       }
 
       await apiRequest("/works", {
@@ -1218,9 +1300,11 @@ document.addEventListener("click", async (event) => {
         headers: { userId: String(currentUser.id) },
       });
       works = works.filter((work) => work.id !== id);
+      recommendedWorks = recommendedWorks.filter((work) => work.id !== id);
+      hotWorks = hotWorks.filter((work) => work.id !== id);
       workModal.close();
       showToast("作品已删除");
-      render();
+      await loadWorks();
     } catch (error) {
       showToast(error.message || "删除失败");
     }
@@ -1319,6 +1403,23 @@ document.addEventListener("click", async (event) => {
     } catch (error) {
       showToast(error.message || "分享失败");
     }
+  }
+
+  if (button.dataset.refreshCodeReview) {
+    const workId = Number(button.dataset.refreshCodeReview);
+    state.codeReviews[workId] = {
+      ...(state.codeReviews[workId] || {}),
+      workId,
+      status: "LOADING",
+    };
+    renderCodeReviewPanel(workId);
+    const review = await apiRequest(`/agents/tasks/code-review/${workId}/rerun`, { method: "POST" });
+    state.codeReviews[workId] = review;
+    renderCodeReviewPanel(workId);
+    if (review && ["INDEXING", "RUNNING", "NOT_FOUND"].includes(review.status)) {
+      startCodeReviewPolling(workId);
+    }
+    showToast("已重新触发代码审查");
   }
 
   if (button.dataset.deleteComment) {

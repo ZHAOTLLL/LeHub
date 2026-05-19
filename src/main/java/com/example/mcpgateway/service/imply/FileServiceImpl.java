@@ -85,6 +85,9 @@ public class FileServiceImpl implements FileService {
             fileInfo.setSha256(sha256);
             fileInfo.setUploadStatus("COMPLETED");
             fileInfo.setUrl("/api/files/" + objectName + "/object");
+            if (isImage(fileInfo.getContentType())) {
+                fileInfo.setThumbnailUrl(fileInfo.getUrl());
+            }
 
             fileMapper.insert(fileInfo);
 
@@ -192,6 +195,9 @@ public class FileServiceImpl implements FileService {
             fileInfo.setSha256(actualSha);
             fileInfo.setUploadStatus("COMPLETED");
             fileInfo.setUrl("/api/files/" + task.getObjectName() + "/object");
+            if (isImage(fileInfo.getContentType())) {
+                fileInfo.setThumbnailUrl(fileInfo.getUrl());
+            }
             fileMapper.insert(fileInfo);
             task.setStatus("COMPLETED");
             task.setFileId(fileInfo.getId());
@@ -280,6 +286,10 @@ public class FileServiceImpl implements FileService {
             return "";
         }
         return originalName.substring(originalName.lastIndexOf("."));
+    }
+
+    private boolean isImage(String contentType) {
+        return contentType != null && contentType.startsWith("image/");
     }
 
     private String sha256(InputStream inputStream) throws Exception {

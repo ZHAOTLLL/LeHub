@@ -4,17 +4,20 @@ import com.example.mcpgateway.common.result.R;
 import com.example.mcpgateway.dto.CommentCreateDTO;
 import com.example.mcpgateway.dto.PagedResult;
 import com.example.mcpgateway.dto.PreviewVO;
+import com.example.mcpgateway.dto.ProjectUploadVO;
 import com.example.mcpgateway.dto.WorkPublishDTO;
 import com.example.mcpgateway.dto.WorkQueryDTO;
 import com.example.mcpgateway.dto.WorkVO;
 import com.example.mcpgateway.entity.Work;
 import com.example.mcpgateway.entity.WorkComment;
 import com.example.mcpgateway.service.InteractionService;
+import com.example.mcpgateway.service.ProjectService;
 import com.example.mcpgateway.service.WorkService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -26,11 +29,22 @@ public class WorkController {
 
     private final WorkService workService;
     private final InteractionService interactionService;
+    private final ProjectService projectService;
 
     @PostMapping
     public R<Work> publish(@RequestHeader("userId") Long userId, @Valid @RequestBody WorkPublishDTO dto) {
         Work work = workService.publish(userId, dto);
         return R.success(work);
+    }
+
+    @PostMapping("/upload")
+    public R<ProjectUploadVO> uploadProject(@RequestAttribute(value = "userId", required = false) Long jwtUserId,
+                                            @RequestHeader(value = "userId", required = false) Long headerUserId,
+                                            @RequestParam("title") String title,
+                                            @RequestParam("summary") String summary,
+                                            @RequestParam(value = "tags", required = false) String tags,
+                                            @RequestParam("file") MultipartFile file) {
+        return R.success(projectService.uploadProject(resolveUserId(jwtUserId, headerUserId), title, summary, tags, file));
     }
 
     @GetMapping("/{id}")

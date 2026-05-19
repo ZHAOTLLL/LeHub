@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 
 from app.agents.workflows import SUPPORTED_INDUSTRIES
 from app.core.config import Settings, get_settings
+from app.providers.llm import build_llm_provider
 from app.schemas import SystemStatusResponse
 from app.services.rag import RAGService
 from app.services.reporting import DISCLAIMER
@@ -12,6 +13,7 @@ router = APIRouter(prefix="/system")
 @router.get("/status", response_model=SystemStatusResponse)
 def get_system_status(settings: Settings = Depends(get_settings)) -> SystemStatusResponse:
     rag_stats = RAGService().stats()
+    llm_provider = build_llm_provider()
     warnings: list[str] = []
     runtime_mode = "live_ready"
     if settings.llm_provider == "ark" and not settings.ark_api_key:
@@ -34,7 +36,7 @@ def get_system_status(settings: Settings = Depends(get_settings)) -> SystemStatu
     ]
     return SystemStatusResponse(
         demo_mode=settings.demo_mode,
-        llm_provider=settings.llm_provider,
+        llm_provider=getattr(llm_provider, "provider_name", settings.llm_provider),
         market_provider=settings.market_data_provider,
         news_provider=settings.news_data_provider,
         vector_store_provider=settings.vector_store_provider,

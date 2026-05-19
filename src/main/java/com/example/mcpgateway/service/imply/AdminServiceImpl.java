@@ -1,6 +1,7 @@
 package com.example.mcpgateway.service.imply;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.example.mcpgateway.common.model.WorkStatus;
 import com.example.mcpgateway.dto.WorkVO;
 import com.example.mcpgateway.entity.FileInfo;
 import com.example.mcpgateway.entity.User;
@@ -13,6 +14,7 @@ import com.example.mcpgateway.service.AdminService;
 import com.example.mcpgateway.service.ProjectRuntimeService;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.health.HealthEndpoint;
 import org.springframework.data.domain.PageRequest;
@@ -29,6 +31,7 @@ import java.util.Properties;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AdminServiceImpl implements AdminService {
 
     private final UserMapper userMapper;
@@ -154,17 +157,20 @@ public class AdminServiceImpl implements AdminService {
     }
 
     private WorkVO updateStatus(Long workId, Integer status) {
-        Work work = workRepository.findById(workId).orElseGet(() -> workMapper.selectById(workId));
+        Work work = workMapper.selectById(workId);
         if (work == null) {
             throw new RuntimeException("作品不存在");
         }
+        WorkStatus.requireTransition(work.getStatus(), status);
         work.setStatus(status);
-        Work dbWork = workMapper.selectById(workId);
-        if (dbWork != null) {
-            dbWork.setStatus(status);
-            workMapper.updateById(dbWork);
+        if (workMapper.updateStatus(workId, status) <= 0) {
+            throw new RuntimeException("作品状态更新失败");
         }
-        workRepository.save(work);
+        try {
+            workRepository.save(work);
+        } catch (Exception e) {
+            log.warn("作品状态已更新，ES同步失败，workId={}", workId, e);
+        }
         return toVo(work);
     }
 
@@ -183,6 +189,7 @@ public class AdminServiceImpl implements AdminService {
         vo.setFavoriteCount(work.getFavoriteCount());
         vo.setCommentCount(work.getCommentCount());
         vo.setViewCount(work.getViewCount());
+        vo.setStatus(work.getStatus());
         return vo;
     }
 

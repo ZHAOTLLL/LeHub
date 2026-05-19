@@ -24,6 +24,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -203,6 +204,24 @@ public class TokenEventServiceImpl implements TokenEventService {
                 .orderByDesc(UserTokenLog::getCreateTime));
         int balance = logs.stream().mapToInt(UserTokenLog::getChangeAmount).sum();
         return new UserTokenVO(userId, balance, logs);
+    }
+
+    @Scheduled(fixedDelayString = "${app.token.processing-compensation-delay-ms:60000}", initialDelayString = "${app.token.processing-compensation-initial-delay-ms:30000}")
+    public void compensateProcessingOrders() {
+        List<TokenOrder> orders = tokenOrderMapper.selectList(new LambdaQueryWrapper<TokenOrder>()
+                .eq(TokenOrder::getStatus, "PROCESSING")
+                .eq(TokenOrder::getDeleted, 0)
+                .last("LIMIT 50"));
+        for (TokenOrder order : orders) {
+            try {
+                String requestId = order.getRequestId() == null || order.getRequestId().isBlank()
+                        ? "COMP" + order.getEventId() + "-" + order.getUserId() + "-" + order.getId()
+                        : order.getRequestId();
+                confirmClaim(new TokenClaimMessage(requestId, order.getEventId(), order.getUserId(), order.getTokenAmount()));
+            } catch (Exception e) {
+                // 保留 PROCESSING，下一轮继续补偿。
+            }
+        }
     }
 
     private TokenEvent currentEvent() {
